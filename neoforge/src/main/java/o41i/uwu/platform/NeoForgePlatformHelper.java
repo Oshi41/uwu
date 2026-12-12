@@ -1,13 +1,13 @@
 package o41i.uwu.platform;
 
-import o41i.uwu.platform.services.IPlatformHelper;
+import o41i.uwu.services.IPlatformHelper;
 import net.neoforged.fml.ModList;
 import net.neoforged.fml.loading.FMLLoader;
 
 public class NeoForgePlatformHelper implements IPlatformHelper {
 
     @Override
-    public String getPlatformName() {
+    public String loaderName() {
         return "NeoForge";
     }
 
@@ -17,7 +17,7 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
     }
 
     @Override
-    public boolean isDevelopmentEnvironment() {
+    public boolean isDev() {
         return !FMLLoader.isProduction();
     }
 }
