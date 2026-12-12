@@ -1,0 +1,5 @@
+plugins {
+    id 'groovy-gradle-plugin'
+}
+
+layout.buildDirectory.set(layout.projectDirectory.dir('../.build/buildSrc'))
