@@ -39,6 +39,14 @@ minecraft {
             }
         }
 
+        gameTestServer {
+            workingDirectory rootProject.file('.run/forge/gameTest')
+            property 'forge.gameTestServer', 'true'
+            mods {
+                uwu { source sourceSets.main }
+            }
+        }
+
         server {
             workingDirectory rootProject.file('.run/forge/server')
             ideaModule "${rootProject.name}.${project.name}.main"

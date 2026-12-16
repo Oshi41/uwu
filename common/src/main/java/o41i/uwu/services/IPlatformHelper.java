@@ -7,6 +7,11 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.function.Supplier;
 
 public interface IPlatformHelper {
+    /** The returned supplier may return null until the new registry event. */
+    <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key);
+
+    <T> void register(ResourceKey<Registry<T>> key, ResourceLocation name,
+                      Supplier<Registry<T>> registry, Supplier<T> factory);
 
     /**
      * Gets the name of the current platform
@@ -31,15 +36,9 @@ public interface IPlatformHelper {
     boolean isDev();
 
     /**
-     * Creating bnrand new registry and push it to BuiltinRegistries.REGISTRIES
-     * @param name
-     * @return
-     * @param <T> -
+     * Check if game tests are enabled.
+     *
+     * @return True if game tests are enabled, false otherwise.
      */
-    <T> ResourceKey<? extends Registry<T>> createRegistry(String name);
-
-    /**
-     * Carefuylly register single object
-     */
-    <T> DataRef<T> register(ResourceKey<T> key, Supplier<T> createInstance);
+    boolean isGameTestEnabled();
 }

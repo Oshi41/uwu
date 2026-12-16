@@ -1,23 +1,27 @@
 package o41i.uwu.platform;
 
-import com.mojang.datafixers.kinds.Const;
-import com.mojang.serialization.Lifecycle;
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
-import net.fabricmc.fabric.impl.registry.sync.FabricRegistryInit;
-import net.minecraft.core.MappedRegistry;
-import net.minecraft.core.Registry;
-import net.minecraft.core.WritableRegistry;
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.ResourceKey;
-import o41i.uwu.Constants;
-import o41i.uwu.services.DataRef;
-import o41i.uwu.services.IPlatformHelper;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import o41i.uwu.services.IPlatformHelper;
 
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements IPlatformHelper {
+
+    @Override
+    public <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key) {
+        Registry<T> registry = FabricRegistryBuilder.createSimple(key).buildAndRegister();
+        return () -> registry;
+    }
+
+    @Override
+    public <T> void register(ResourceKey<Registry<T>> key, ResourceLocation name,
+                             Supplier<Registry<T>> registry, Supplier<T> factory) {
+        Registry.register(registry.get(), name, factory.get());
+    }
 
     @Override
     public String loaderName() {
@@ -35,33 +39,12 @@ public class FabricPlatformHelper implements IPlatformHelper {
     }
 
     /**
-     * Creating bnrand new registry and push it to BuiltinRegistries.REGISTRIES
+     * Check if game tests are enabled.
      *
-     * @param name
-     * @return
+     * @return True if game tests are enabled, false otherwise.
      */
     @Override
-    public <T> ResourceKey<? extends Registry<T>> createRegistry(String name) {
-        ResourceKey<Registry<T>> key = ResourceKey.createRegistryKey(Constants.rc(name));
-        var registry = FabricRegistryBuilder.createSimple(key).buildAndRegister();
-        return registry.key();
-    }
-
-    /**
-     * Carefuylly register single object
-     *
-     * @param key
-     * @param createInstance
-     */
-    @Override
-    public <T> DataRef<T> register(ResourceKey<T> key, Supplier<T> createInstance) {
-        var reg = BuiltInRegistries.REGISTRY.getHolder(key.registry());
-        if (reg == null) {
-            Constants.LOG.error("Registry {} not found", key.registry());
-        } else {
-
-        }
-
-        return null;
+    public boolean isGameTestEnabled() {
+        return false;
     }
 }

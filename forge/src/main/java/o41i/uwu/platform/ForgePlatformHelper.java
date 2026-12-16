@@ -1,17 +1,48 @@
 package o41i.uwu.platform;
 
 import net.minecraft.core.Registry;
-import net.minecraft.core.WritableRegistry;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceKey;
-import net.minecraftforge.registries.DeferredRegister;
-import net.minecraftforge.registries.NewRegistryEvent;
-import net.minecraftforge.registries.RegistryBuilder;
-import o41i.uwu.Constants;
-import o41i.uwu.services.IPlatformHelper;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.event.RegisterGameTestsEvent;
+import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLLoader;
+import net.minecraftforge.registries.NewRegistryEvent;
+import net.minecraftforge.registries.RegisterEvent;
+import net.minecraftforge.registries.RegistryBuilder;
+import o41i.uwu.services.IPlatformHelper;
+import o41i.uwu.tests.GameTests;
+
+import java.util.function.Supplier;
 
 public class ForgePlatformHelper implements IPlatformHelper {
+    private IEventBus bus;
+
+    public void bind(IEventBus bus) {
+        this.bus = bus;
+        this.bus.addListener((RegisterGameTestsEvent e) -> e.register(GameTests.class));
+    }
+
+
+    @Override
+    public <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key) {
+        bus.addListener((NewRegistryEvent event) ->
+                event.create(new RegistryBuilder<T>().setName(key.location()).hasTags()));
+        // Forge installs the vanilla wrapper in the root registry during NewRegistryEvent.
+        return () -> lookup(key);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> Registry<T> lookup(ResourceKey<Registry<T>> key) {
+        return (Registry<T>) BuiltInRegistries.REGISTRY.get(key.location());
+    }
+
+    @Override
+    public <T> void register(ResourceKey<Registry<T>> key, ResourceLocation name,
+                             Supplier<Registry<T>> registry, Supplier<T> factory) {
+        bus.addListener((RegisterEvent event) -> event.register(key, name, factory));
+    }
 
     @Override
     public String loaderName() {
@@ -28,15 +59,13 @@ public class ForgePlatformHelper implements IPlatformHelper {
         return !FMLLoader.isProduction();
     }
 
+    /**
+     * Check if game tests are enabled.
+     *
+     * @return True if game tests are enabled, false otherwise.
+     */
     @Override
-    public <T> WritableRegistry<T> createRegistry(ResourceKey<? extends Registry<T>> key) {
-        // todo can return WritableRegistry only after NewRegistryEvent fired
-        // todo that means we can skip lots of registry creation before registry
-
-        var result = DeferredRegister.create(key, Constants.MOD_ID);
-
-        result.makeRegistry()
-
-        return result;
+    public boolean isGameTestEnabled() {
+        return Boolean.getBoolean("forge.gameTestServer") && Boolean.getBoolean("forge.enableGameTest");
     }
 }

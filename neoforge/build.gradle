@@ -26,6 +26,11 @@ neoForge {
         data {
             data()
         }
+        gameTestServer {
+            type = 'gameTestServer'
+            gameDirectory.set(rootProject.layout.projectDirectory.dir('.run/neoforge/gameTest'))
+            systemProperty('neoforge.enabledGameTestNamespaces', 'minecraft')
+        }
         server {
             server()
         }
