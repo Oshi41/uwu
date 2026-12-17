@@ -48,17 +48,27 @@ public class FabricItemStorage implements iUniStorage<ItemStack> {
 
                 @Override
                 public long shrink(long amount) {
-                    return storage.extract(view.getResource(), amount, Transaction.openOuter());
+                    if (isEmpty()) return 0;
+                    try (var transaction = Transaction.openOuter()) {
+                        long moved = view.extract(view.getResource(), amount, transaction);
+                        transaction.commit();
+                        return moved;
+                    }
                 }
 
                 @Override
                 public boolean canGrow() {
-                    return storage.supportsInsertion() && this.max() < this.amount();
+                    return !isEmpty() && storage.supportsInsertion() && this.amount() < this.max();
                 }
 
                 @Override
                 public long grow(long amount) {
-                    return storage.insert(view.getResource(), amount, Transaction.openOuter());
+                    if (isEmpty()) return 0;
+                    try (var transaction = Transaction.openOuter()) {
+                        long moved = storage.insert(view.getResource(), Math.min(amount, max() - amount()), transaction);
+                        transaction.commit();
+                        return moved;
+                    }
                 }
             });
         }

@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.material.Fluid;
@@ -20,7 +21,7 @@ public class UwuRegistries {
             super(BuiltInRegistries.ITEM);
         }
 
-        public final iRef<Item> ITEM_WIRE = get("item_wire");
+        public final iRef<Item> ITEM_WIRE = register("item_wire", () -> new Item(new Item.Properties()));
         public final iRef<Item> FLUID_WIRE = get("fluid_wire");
         public final iRef<Item> ENERGY_WIRE = get("energy_wire");
     }

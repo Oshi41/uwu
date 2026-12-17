@@ -54,7 +54,8 @@ public class ForgeFluidStorage implements iUniStorage<Fluid> {
 
                 @Override
                 public boolean canGrow() {
-                    return this.max() < this.amount();
+                    return !isEmpty() && amount() < max()
+                            && handler.fill(new FluidStack(underlying(), 1), IFluidHandler.FluidAction.SIMULATE) > 0;
                 }
 
                 @Override

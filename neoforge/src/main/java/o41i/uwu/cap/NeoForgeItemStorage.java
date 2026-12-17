@@ -56,15 +56,14 @@ public class NeoForgeItemStorage implements iUniStorage<ItemStack> {
 
                 @Override
                 public boolean canGrow() {
-                    return !cap.insertItem(index,
-                            this.underlying().getItem().getDefaultInstance(),
-                            true).isEmpty();
+                    return !isEmpty() && cap.insertItem(index, underlying().copyWithCount(1), true).isEmpty();
                 }
 
                 @Override
                 public long grow(long amount) {
-                    var toAdd = new ItemStack(this.underlying().getItem(), (int) amount);
-                    return cap.insertItem(index, toAdd, false).getCount();
+                    if (isEmpty()) return 0;
+                    var toAdd = underlying().copyWithCount((int) amount);
+                    return amount - cap.insertItem(index, toAdd, false).getCount();
                 }
             });
         }

@@ -13,6 +13,7 @@ import net.neoforged.neoforge.registries.RegisterEvent;
 import net.neoforged.neoforge.registries.RegistryBuilder;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.services.IPlatformHelper;
+import o41i.uwu.tests.FluidGameTests;
 import o41i.uwu.tests.GameTests;
 
 import java.util.ArrayList;
@@ -33,7 +34,10 @@ public class NeoForgePlatformHelper implements IPlatformHelper {
 
     public void bind(IEventBus bus) {
         this.bus = bus;
-        this.bus.addListener((RegisterGameTestsEvent e) -> e.register(GameTests.class));
+        this.bus.addListener((RegisterGameTestsEvent e) -> {
+            e.register(GameTests.class);
+            e.register(FluidGameTests.class);
+        });
         this.bus.addListener((RegisterEvent e) -> {
             var handlers = registrations.remove(e.getRegistryKey());
             if (handlers != null) {
