@@ -4,7 +4,7 @@
   "package": "o41i.uwu.mixin",
   "refmap": "${mod_id}.refmap.json",
   "compatibilityLevel": "JAVA_18",
-  "mixins": [],
+  "mixins": ["LevelChunkMixin"],
   "client": [],
   "server": [],
   "injectors": {

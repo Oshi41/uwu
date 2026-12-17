@@ -16,7 +16,6 @@
   "environment": "*",
   "entrypoints": {
     "fabric-gametest": [
-      "o41i.uwu.tests.GameTests"
     ],
     "main": [
       "o41i.uwu.UwuMod"

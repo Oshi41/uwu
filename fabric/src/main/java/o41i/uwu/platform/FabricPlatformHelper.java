@@ -1,35 +1,17 @@
 package o41i.uwu.platform;
 
+
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+import o41i.uwu.UwuModCommon;
+import o41i.uwu.services.iPlatform;
 import net.minecraft.core.Registry;
-import net.minecraft.world.item.CreativeModeTab;
-import net.minecraft.resources.ResourceKey;
-import net.minecraft.resources.ResourceLocation;
-import o41i.uwu.services.IPlatformHelper;
 
 import java.util.function.Supplier;
 
-public class FabricPlatformHelper implements IPlatformHelper {
+public class FabricPlatformHelper implements iPlatform {
     @Override
-    public CreativeModeTab.Builder creativeTabBuilder() {
-        return net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup.builder();
-    }
-
-    @Override
-    public <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key) {
-        Registry<T> registry = FabricRegistryBuilder.createSimple(key).buildAndRegister();
-        return () -> registry;
-    }
-
-    @Override
-    public <T> void register(ResourceKey<Registry<T>> key, ResourceLocation name,
-                             Supplier<Registry<T>> registry, Supplier<T> factory) {
-        Registry.register(registry.get(), name, factory.get());
-    }
-
-    @Override
-    public String loaderName() {
+    public String platform() {
         return "Fabric";
     }
 
@@ -39,17 +21,14 @@ public class FabricPlatformHelper implements IPlatformHelper {
     }
 
     @Override
-    public boolean isDev() {
-        return FabricLoader.getInstance().isDevelopmentEnvironment();
+    public <T> Supplier<T> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<T> createInstance) {
+        return (Supplier<T>) Registry.registerForHolder(registry.get(), id, createInstance.get());
     }
 
-    /**
-     * Check if game tests are enabled.
-     *
-     * @return True if game tests are enabled, false otherwise.
-     */
     @Override
-    public boolean isGameTestEnabled() {
-        return false;
+    public <T> Supplier<Registry<T>> createRegistry(ResourceKey<? extends Registry<T>> key) {
+        var registry = FabricRegistryBuilder.createSimple((ResourceKey<Registry<T>>) key).buildAndRegister();
+        UwuModCommon.LOG.info("Registered registry {}", key);
+        return () -> registry;
     }
 }

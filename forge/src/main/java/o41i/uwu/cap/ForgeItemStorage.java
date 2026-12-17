@@ -2,9 +2,9 @@ package o41i.uwu.cap;
 
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
-import o41i.uwu.api.cap.iSource;
-import o41i.uwu.api.cap.iUniStack;
-import o41i.uwu.api.cap.iUniStorage;
+import o41i.uwu.api_old.cap.iSource;
+import o41i.uwu.api_old.cap.iUniStack;
+import o41i.uwu.api_old.cap.iUniStorage;
 
 import java.util.ArrayList;
 import java.util.List;

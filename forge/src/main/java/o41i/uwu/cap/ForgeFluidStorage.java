@@ -3,9 +3,9 @@ package o41i.uwu.cap;
 import net.minecraft.world.level.material.Fluid;
 import net.minecraftforge.fluids.FluidStack;
 import net.minecraftforge.fluids.capability.IFluidHandler;
-import o41i.uwu.api.cap.iSource;
-import o41i.uwu.api.cap.iUniStack;
-import o41i.uwu.api.cap.iUniStorage;
+import o41i.uwu.api_old.cap.iSource;
+import o41i.uwu.api_old.cap.iUniStack;
+import o41i.uwu.api_old.cap.iUniStorage;
 
 import java.util.ArrayList;
 import java.util.List;
