@@ -9,26 +9,21 @@ import o41i.uwu.api.transfer.iTransferRule;
 
 import java.util.stream.Stream;
 
-public interface iNetwork {
-    // all available nodes in current network
-    Stream<iUniStorage<?>> allNodes();
+/** One server level and resource type. All calls run on the server thread. */
+public interface iNetwork<T> {
+    Stream<iUniStorage<T>> allNodes();
 
-    // all nodes connected to given node
-    <T> Stream<iUniStorage<T>> connections(iUniStorage<T> from);
+    /** Reachable inventories, excluding the sender. */
+    Stream<iUniStorage<T>> connections(iUniStorage<T> from);
 
-    // attempting to process transfer request
-    iTransferResult<?> process(iTransferRule<?> request);
+    iTransferResult<T> process(iTransferRule<T> request);
 
-    //#region Events
+    /** Notify after placement, state changes or inventory capability changes. */
+    void onNodeChanged(BlockPos pos);
 
-    // handle (un)loaded chunks
     void onChunkStateChanged(Level level, ChunkPos pos, boolean isLoaded);
 
-    // attach new node to the network
-    void associate(iUniStorage<?> node);
+    void associate(iUniStorage<T> node);
 
-    // occurred when node was removed from the network
     void onNodeRemoved(Level level, BlockPos pos);
-
-    //#endregion
 }
