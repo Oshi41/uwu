@@ -1,15 +1,17 @@
 package o41i.uwu.platform;
 
-
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.Registry;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.services.iPlatform;
-import net.minecraft.core.Registry;
 
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements iPlatform {
+
     @Override
     public String platform() {
         return "Fabric";
@@ -30,5 +32,6 @@ public class FabricPlatformHelper implements iPlatform {
         var registry = FabricRegistryBuilder.createSimple((ResourceKey<Registry<T>>) key).buildAndRegister();
         UwuModCommon.LOG.info("Registered registry {}", key);
         return () -> registry;
+
     }
 }

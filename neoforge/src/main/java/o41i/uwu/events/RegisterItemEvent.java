@@ -2,9 +2,9 @@ package o41i.uwu.events;
 
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
-import net.minecraftforge.registries.RegisterEvent;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.registries.RegisterEvent;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.data.RefHolder;
 
@@ -22,7 +22,7 @@ public class RegisterItemEvent<T> implements Supplier<T> {
         this.id = id;
         this.createInstance = createInstance;
 
-        FMLJavaModLoadingContext.get().getModEventBus().register(this);
+        NeoForge.EVENT_BUS.register(this);
     }
 
 
@@ -43,25 +43,15 @@ public class RegisterItemEvent<T> implements Supplier<T> {
             return;
         }
 
-        FMLJavaModLoadingContext.get().getModEventBus().unregister(this);
+        NeoForge.EVENT_BUS.unregister(this);
         e.register(key.key(), id, createInstance);
 
-        var forgeHolder = Optional.ofNullable(e.getForgeRegistry())
+        var forgeHolder = Optional.ofNullable(e.getRegistry())
                 .flatMap(x -> x.getHolder(id));
 
         if (forgeHolder.isPresent()) {
-            refHolder.with(() -> (T) forgeHolder.get().get());
+            refHolder.with(() -> (T) forgeHolder.get());
             UwuModCommon.LOG.debug("Forge Registry holder found for {}", id);
-            return;
-        }
-
-
-        var vanillaHolder = Optional.ofNullable(e.getVanillaRegistry())
-                .flatMap(x -> x.getHolder(id));
-
-        if (vanillaHolder.isPresent()) {
-            refHolder.with(() -> (T) vanillaHolder.get().get());
-            UwuModCommon.LOG.debug("Vanilla Registry holder found for {}", id);
             return;
         }
 
