@@ -11,13 +11,19 @@ public interface iUniStack<T> {
     // is current stack empty
     boolean isEmpty();
 
-    // can shrink this stack
-    boolean canShrink();
-    // how much stack was shrunk
-    long shrink(long amount);
 
-    // can grow this stack
-    boolean canGrow();
-    // how much stack was grown
-    long grow(long amount);
+    long extract(long amount, boolean simulate);
+    long insert(iUniStack<T> resource, long amount, boolean simulate);
+
+    boolean same(iUniStack<? extends  T> other);
+
+    default long extract(long amount) {
+        return extract(amount, false);
+    }
+    default long insert(iUniStack<T> resource, long amount) {
+        return insert(resource, amount, false);
+    }
+    default long insert(long amount, boolean simulate) {
+        return this.insert(this, amount, simulate);
+    }
 }

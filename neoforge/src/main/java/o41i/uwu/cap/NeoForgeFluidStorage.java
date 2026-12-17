@@ -10,6 +10,7 @@ import o41i.uwu.api.cap.iUniStorage;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 
 public class NeoForgeFluidStorage implements iUniStorage<Fluid> {
     private final iSource<?> _source;
@@ -18,8 +19,8 @@ public class NeoForgeFluidStorage implements iUniStorage<Fluid> {
     public NeoForgeFluidStorage(iSource<?> source, IFluidHandler handler) {
         _source = source;
 
-        var max = handler.getTanks();
-        for (int i = 0; i < max; i++) {
+        var end = handler.getTanks();
+        for (int i = 0; i < end; i++) {
             final var index = i;
             this._inventory.add(new iUniStack<>() {
                 @Override
@@ -43,24 +44,28 @@ public class NeoForgeFluidStorage implements iUniStorage<Fluid> {
                 }
 
                 @Override
-                public boolean canShrink() {
-                    return handler.drain(1, IFluidHandler.FluidAction.SIMULATE).getAmount() > 0;
+                public long extract(long amount, boolean simulate) {
+                    if (isEmpty())
+                        return 0;
+
+                    var action = simulate ? IFluidHandler.FluidAction.SIMULATE : IFluidHandler.FluidAction.EXECUTE;
+                    var result = handler.drain((int) amount, action);
+                    return result.getAmount();
                 }
 
                 @Override
-                public long shrink(long amount) {
-                    return handler.drain((int) amount, IFluidHandler.FluidAction.EXECUTE).getAmount();
+                public long insert(iUniStack<Fluid> resource, long amount, boolean simulate) {
+                    if (this.amount() >= this.max())
+                        return 0;
+
+                    var action = simulate ? IFluidHandler.FluidAction.SIMULATE : IFluidHandler.FluidAction.EXECUTE;
+                    var stack = new FluidStack(resource.underlying(), (int) resource.amount());
+                    return handler.fill(stack, action);
                 }
 
                 @Override
-                public boolean canGrow() {
-                    return !isEmpty() && amount() < max()
-                            && handler.fill(new FluidStack(underlying(), 1), IFluidHandler.FluidAction.SIMULATE) > 0;
-                }
-
-                @Override
-                public long grow(long amount) {
-                    return handler.fill(new FluidStack(this.underlying(), (int) amount), IFluidHandler.FluidAction.EXECUTE);
+                public boolean same(iUniStack<? extends Fluid> other) {
+                    return Objects.equals(this.underlying(), other.underlying());
                 }
             });
         }
@@ -68,11 +73,11 @@ public class NeoForgeFluidStorage implements iUniStorage<Fluid> {
 
     @Override
     public iSource<?> source() {
-        return _source;
+        return this._source;
     }
 
     @Override
-    public Collection<iUniStack<Fluid>> inventory() {
-        return _inventory;
+    public List<iUniStack<Fluid>> inventory() {
+        return this._inventory;
     }
 }

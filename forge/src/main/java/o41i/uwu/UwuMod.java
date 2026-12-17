@@ -48,19 +48,13 @@ public class UwuMod {
             }
 
             @Override
-            public @Nullable iUniStorage<ItemStack> create(BlockEntity entity) {
-                if (entity != null && entity.getLevel() != null) {
-                    var cap = entity.getCapability(ForgeCapabilities.ITEM_HANDLER).resolve();
+            public @Nullable iUniStorage<ItemStack> create(Level level, BlockPos pos) {
+                if (level.getBlockEntity(pos) instanceof BlockEntity be) {
+                    var cap = be.getCapability(ForgeCapabilities.ITEM_HANDLER).resolve();
                     if (cap.isPresent()) {
-                        return new ForgeItemStorage(iSource.of(entity), cap.get());
+                        return new ForgeItemStorage(iSource.of(be), cap.get());
                     }
                 }
-
-                return null;
-            }
-
-            @Override
-            public @Nullable iUniStorage<ItemStack> create(Level level, BlockPos pos) {
                 return null;
             }
         });
@@ -73,28 +67,13 @@ public class UwuMod {
             }
 
             @Override
-            public @Nullable iUniStorage<Fluid> create(Entity entity) {
-                return null;
-            }
-
-            @Override
-            public @Nullable iUniStorage<Fluid> create(BlockEntity entity) {
-                if (entity != null) {
-                    var cap = entity.getCapability(ForgeCapabilities.FLUID_HANDLER).resolve();
-                    if (cap.isEmpty()) {
-                        cap = entity.getCapability(ForgeCapabilities.FLUID_HANDLER_ITEM).resolve().map(x -> (IFluidHandler) x);
-                    }
-
-                    if (cap.isPresent()) {
-                        return new ForgeFluidStorage(iSource.of(entity), cap.get());
-                    }
-
-                }
-                return null;
-            }
-
-            @Override
             public @Nullable iUniStorage<Fluid> create(Level level, BlockPos pos) {
+                if (level.getBlockEntity(pos) instanceof BlockEntity be) {
+                    var cap = be.getCapability(ForgeCapabilities.FLUID_HANDLER).resolve();
+                    if (cap.isPresent()) {
+                        return new ForgeFluidStorage(iSource.of(be), cap.get());
+                    }
+                }
                 return null;
             }
         });

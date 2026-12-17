@@ -1,92 +1,68 @@
 package o41i.uwu.cap;
 
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.items.IItemHandler;
 import o41i.uwu.api.cap.iSource;
 import o41i.uwu.api.cap.iUniStack;
 import o41i.uwu.api.cap.iUniStorage;
 
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.List;
 
 public class ForgeItemStorage implements iUniStorage<ItemStack> {
     private final iSource<?> _source;
-    private final ArrayList<iUniStack<ItemStack>> _inventory;
+    private final List<iUniStack<ItemStack>> _inventory = new ArrayList<>();
 
-    private static ArrayList<iUniStack<ItemStack>> createFrom(IItemHandler cap) {
-        var res = new ArrayList<iUniStack<ItemStack>>();
+    public ForgeItemStorage(iSource<?> source, IItemHandler handler) {
+        _source = source;
 
-        for (int i = 0; i < cap.getSlots(); i++) {
+        var end = handler.getSlots();
+        for (int i = 0; i < end; i++) {
             final var index = i;
-            res.add(new iUniStack<>() {
+            _inventory.add(new iUniStack<>() {
                 @Override
                 public ItemStack underlying() {
-                    return cap.getStackInSlot(index);
+                    return handler.getStackInSlot(index);
                 }
 
                 @Override
                 public long max() {
-                    return cap.getSlotLimit(index);
+                    return handler.getSlotLimit(index);
                 }
 
                 @Override
                 public long amount() {
-                    return this.underlying().getCount();
+                    return handler.getStackInSlot(index).getCount();
                 }
 
                 @Override
                 public boolean isEmpty() {
-                    return this.underlying().isEmpty();
+                    return handler.getStackInSlot(index).isEmpty();
                 }
 
                 @Override
-                public boolean canShrink() {
-                    return !cap.extractItem(index, 1, true).isEmpty();
+                public long extract(long amount, boolean simulate) {
+                    if (this.isEmpty())
+                        return 0;
+
+                    return handler.extractItem(index, (int) amount, simulate).getCount();
                 }
 
                 @Override
-                public long shrink(long amount) {
-                    return cap.extractItem(index, (int) amount, false).getCount();
+                public long insert(iUniStack<ItemStack> resource, long amount, boolean simulate) {
+                    if (this.amount() >= this.max())
+                        return 0;
+
+                    return handler.insertItem(index, resource.underlying(), simulate).getCount();
                 }
 
                 @Override
-                public boolean canGrow() {
-                    return !isEmpty() && cap.insertItem(index, underlying().copyWithCount(1), true).isEmpty();
-                }
-
-                @Override
-                public long grow(long amount) {
-                    if (isEmpty()) return 0;
-                    var toAdd = underlying().copyWithCount((int) amount);
-                    return amount - cap.insertItem(index, toAdd, false).getCount();
+                public boolean same(iUniStack<? extends ItemStack> other) {
+                    return ItemStack.isSameItem(this.underlying(), other.underlying());
                 }
             });
         }
-
-
-        return res;
     }
-
-    public ForgeItemStorage(iSource<?> source, IItemHandler cap) {
-        this._source = source;
-        this._inventory = createFrom(cap);
-    }
-
-    public ForgeItemStorage(LivingEntity entity) {
-        this(iSource.of(entity), entity
-                .getCapability(ForgeCapabilities.ITEM_HANDLER)
-                .orElseThrow(() -> new IllegalStateException("Entity has no item handler")));
-    }
-
-    public ForgeItemStorage(BlockEntity blockEntity) {
-        this(iSource.of(blockEntity), blockEntity
-                .getCapability(ForgeCapabilities.ITEM_HANDLER)
-                .orElseThrow(() -> new IllegalStateException("Block Entity has no item handler")));
-    }
-
 
     @Override
     public iSource<?> source() {
@@ -94,7 +70,7 @@ public class ForgeItemStorage implements iUniStorage<ItemStack> {
     }
 
     @Override
-    public Collection<iUniStack<ItemStack>> inventory() {
-        return _inventory;
+    public List<iUniStack<ItemStack>> inventory() {
+        return this._inventory;
     }
 }

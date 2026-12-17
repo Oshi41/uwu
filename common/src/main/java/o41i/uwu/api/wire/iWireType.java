@@ -11,10 +11,22 @@ public interface iWireType<T> {
     int color();
 
     @Nullable
-    iUniStorage<T> create(Entity entity);
+    default iUniStorage<T> create(Entity entity) {
+        if (entity != null) {
+            return this.create(entity.level(), entity.blockPosition());
+        }
+
+        return null;
+    }
 
     @Nullable
-    iUniStorage<T> create(BlockEntity entity);
+   default iUniStorage<T> create(BlockEntity entity) {
+        if (entity != null && entity.getLevel() != null) {
+            return this.create(entity.getLevel(), entity.getBlockPos());
+        }
+
+        return null;
+    }
 
     @Nullable
     iUniStorage<T> create(Level level, BlockPos pos);

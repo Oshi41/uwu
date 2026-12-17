@@ -45,20 +45,16 @@ public class UwuMod {
                 return null;
             }
 
-            @Override
-            public @Nullable iUniStorage<ItemStack> create(BlockEntity entity) {
-                if (entity != null && entity.getLevel() != null) {
-                    var cap = entity.getLevel().getCapability(Capabilities.ItemHandler.BLOCK, entity.getBlockPos(), (Direction) null);
-                    if (cap != null) {
-                        return new NeoForgeItemStorage(iSource.of(entity), cap);
-                    }
-                }
-
-                return null;
-            }
 
             @Override
             public @Nullable iUniStorage<ItemStack> create(Level level, BlockPos pos) {
+                if (level != null) {
+                    var cap = level.getCapability(Capabilities.ItemHandler.BLOCK, pos, (Direction) null);
+                    if (cap != null) {
+                        return new NeoForgeItemStorage(iSource.of(level.getBlockEntity(pos)), cap);
+                    }
+                }
+
                 return null;
             }
         });
@@ -66,19 +62,14 @@ public class UwuMod {
         UwuModCommon.WireTypes.FLUIDS.register(() -> new iWireType<>() {
             @Override
             public int color() {
-                // todo impl
+                // todo implement
                 return 0;
             }
 
             @Override
             public @Nullable iUniStorage<Fluid> create(Entity entity) {
-                return null;
-            }
-
-            @Override
-            public @Nullable iUniStorage<Fluid> create(BlockEntity entity) {
-                if (entity != null && entity.getLevel() != null) {
-                    var cap = entity.getLevel().getCapability(Capabilities.FluidHandler.BLOCK, entity.getBlockPos(), (Direction) null);
+                if (entity != null) {
+                    var cap = entity.getCapability(Capabilities.FluidHandler.ENTITY, (Direction) null);
                     if (cap != null) {
                         return new NeoForgeFluidStorage(iSource.of(entity), cap);
                     }
@@ -89,6 +80,13 @@ public class UwuMod {
 
             @Override
             public @Nullable iUniStorage<Fluid> create(Level level, BlockPos pos) {
+                if (level != null) {
+                    var cap = level.getCapability(Capabilities.FluidHandler.BLOCK, pos, (Direction) null);
+                    if (cap != null) {
+                        return new NeoForgeFluidStorage(iSource.of(level.getBlockEntity(pos)), cap);
+                    }
+                }
+
                 return null;
             }
         });
