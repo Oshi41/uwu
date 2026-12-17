@@ -16,18 +16,18 @@ public class GameTests {
     public void dataReferenceHolder_vanillaItems(GameTestHelper helper) {
         var chestItem = Items.CHEST;
         var id = BuiltInRegistries.ITEM.getKey(chestItem);
-        var chestItemRef = UwuModCommon.Registries.ITEM.get(id);
+        var chestItemRef = UwuModCommon.Items.registry.get(id);
         helper.assertValueEqual(chestItemRef.get(), chestItem, "Chest item are not equal");
 
         var chestBlock = Blocks.CHEST;
         id = BuiltInRegistries.BLOCK.getKey(chestBlock);
-        var chestBlockRef = UwuModCommon.Registries.BLOCK.get(id);
+        var chestBlockRef = UwuModCommon.Blocks.registry.get(id);
         helper.assertValueEqual(chestBlockRef.get(), chestBlock, "Chest block are not equal");
 
 
         var chestEntity = BlockEntityType.CHEST;
         id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(chestEntity);
-        var chestEntityRef = UwuModCommon.Registries.BLOCK_ENTITY_TYPE.get(id);
+        var chestEntityRef = UwuModCommon.BlockEntities.registry.get(id);
         helper.assertValueEqual(chestEntityRef.get(), chestEntity, "Chest entity are not equal");
 
         helper.succeed();
@@ -36,13 +36,13 @@ public class GameTests {
     @GameTest(template = UwuModCommon.EMPTY_STRUCTURE)
     public void dataReferenceHolder_customItems(GameTestHelper helper) {
 
-        helper.assertTrue(UwuModCommon.DataRef.ITEM_WIRE.get() != null, "Item Wire was not registered");
-        var tab = UwuModCommon.DataRef.MAIN_TAB.get();
+        helper.assertTrue(UwuModCommon.Items.ITEM_WIRE.get() != null, "Item Wire was not registered");
+        var tab = UwuModCommon.CreativeTabs.MAIN.get();
 
         helper.assertTrue(tab != null, "Main creative tab is not registered");
         helper.assertValueEqual(
                 tab.getIconItem().getItem(),
-                UwuModCommon.DataRef.ITEM_WIRE.get(),
+                UwuModCommon.Items.ITEM_WIRE.get(),
                 "Creative tab must have Item Wire icon");
 
         var missingItems = BuiltInRegistries.ITEM

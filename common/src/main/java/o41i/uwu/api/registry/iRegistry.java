@@ -20,10 +20,12 @@ public interface iRegistry<T> {
     /** Adds a custom registry to Minecraft's root registry. */
     static <T> iRegistry<T> create(ResourceLocation id) {
         ResourceKey<Registry<T>> key = ResourceKey.createRegistryKey(id);
+        UwuModCommon.LOG.debug("Creating new registry {}", key);
         return new RegistryView<>(key, UwuModCommon.Platform.createRegistry(key));
     }
 
     static <T> iRegistry<T> createBuiltin(Registry<T> existing) {
+        UwuModCommon.LOG.debug("Creating builtin registry {}", existing.key());
         return new RegistryView<>(ResourceKey.createRegistryKey(existing.key().location()), () -> existing);
     }
 }
