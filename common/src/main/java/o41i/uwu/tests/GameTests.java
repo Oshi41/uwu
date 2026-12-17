@@ -10,7 +10,7 @@ import o41i.uwu.UwuModCommon;
 
 public class GameTests {
     @GameTest(template = UwuModCommon.EMPTY_STRUCTURE)
-    public static void dataReferenceHolder_vanillaItems(GameTestHelper helper) {
+    public void dataReferenceHolder_vanillaItems(GameTestHelper helper) {
         var chestItem = Items.CHEST;
         var id = BuiltInRegistries.ITEM.getKey(chestItem);
         var chestItemRef = UwuModCommon.Registries.ITEM.get(id);

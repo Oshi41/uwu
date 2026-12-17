@@ -41,4 +41,6 @@ public interface IPlatformHelper {
      * @return True if game tests are enabled, false otherwise.
      */
     boolean isGameTestEnabled();
+
+    static String emptyStructure = "";
 }

@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.PumpkinBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.registry.iRegistry;

@@ -10,7 +10,6 @@ import o41i.uwu.services.IPlatformHelper;
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements IPlatformHelper {
-
     @Override
     public <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key) {
         Registry<T> registry = FabricRegistryBuilder.createSimple(key).buildAndRegister();
