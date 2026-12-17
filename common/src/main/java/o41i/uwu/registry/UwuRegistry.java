@@ -4,8 +4,8 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.UwuModCommon;
-import o41i.uwu.api.iRef;
-import o41i.uwu.api.iRegistry;
+import o41i.uwu.api.registry.iRef;
+import o41i.uwu.api.registry.iRegistry;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;

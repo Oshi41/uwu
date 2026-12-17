@@ -1,4 +1,4 @@
-package o41i.uwu.api;
+package o41i.uwu.api.registry;
 
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
