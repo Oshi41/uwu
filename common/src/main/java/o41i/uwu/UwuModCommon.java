@@ -2,12 +2,11 @@ package o41i.uwu;
 
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.gametest.framework.GameTestRegistry;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.PumpkinBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.registry.iRegistry;
@@ -21,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.ServiceLoader;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public final class UwuModCommon {
@@ -98,16 +98,32 @@ public final class UwuModCommon {
             return ref;
         }
 
+        private static <T> iRef<T> create(iRegistry<T> reg, String id, Supplier<T> createInstance) {
+            iRef<T> ref = reg.register(rc(id), createInstance);
+            _allRegistries.add(ref);
+            return ref;
+        }
+
+
         private static Stream<iRef<?>> all() {
             return _allRegistries.stream();
         }
 
 
-        public static final iRef<Item> ITEM_WIRE = create(Registries.ITEM, "item_wire");
+        public static final iRef<Item> ITEM_WIRE = create(Registries.ITEM, "item_wire", () -> new Item(new Item.Properties()));
         public static final iRef<Item> FLUID_WIRE = create(Registries.ITEM, "fluid_wire");
         public static final iRef<Item> ENERGY_WIRE = create(Registries.ITEM, "energy_wire");
         public static final iRef<Block> WIRE_BLOCK = create(Registries.BLOCK, "wire");
         public static final iRef<BlockEntityType<?>> WIRE_BLOCK_ENTITY = create(Registries.BLOCK_ENTITY_TYPE, "wire");
-        public static final iRef<CreativeModeTab> MAIN_TAB = create(Registries.CREATIVE_MODE_TAB, "main");
+        public static final iRef<CreativeModeTab> MAIN_TAB = create(Registries.CREATIVE_MODE_TAB, "main", () -> Platform.creativeTabBuilder()
+                .title(Component.translatable("itemGroup.uwu.main"))
+                .icon(() -> DataRef.ITEM_WIRE.get().getDefaultInstance())
+                .displayItems((parameters, output) -> {
+                    BuiltInRegistries.ITEM.entrySet()
+                            .stream()
+                            .filter(x -> x.getKey().location().getNamespace().equals(MOD_ID))
+                            .forEach(x -> output.accept(x.getValue()));
+                })
+                .build());
     }
 }

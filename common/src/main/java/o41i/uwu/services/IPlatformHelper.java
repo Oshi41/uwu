@@ -1,15 +1,22 @@
 package o41i.uwu.services;
 
 import net.minecraft.core.Registry;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.function.Supplier;
 
 public interface IPlatformHelper {
+    CreativeModeTab.Builder creativeTabBuilder();
+
     /** The returned supplier may return null until the new registry event. */
     <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key);
 
+    /**
+     * Declare an entry during mod initialization. Fabric uses the supplied registry immediately.
+     * Forge and NeoForge invoke the factory during the matching registry's RegisterEvent.
+     */
     <T> void register(ResourceKey<Registry<T>> key, ResourceLocation name,
                       Supplier<Registry<T>> registry, Supplier<T> factory);
 
@@ -41,6 +48,4 @@ public interface IPlatformHelper {
      * @return True if game tests are enabled, false otherwise.
      */
     boolean isGameTestEnabled();
-
-    static String emptyStructure = "";
 }

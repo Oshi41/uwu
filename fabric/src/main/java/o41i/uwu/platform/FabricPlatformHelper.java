@@ -3,6 +3,7 @@ package o41i.uwu.platform;
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Registry;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.services.IPlatformHelper;
@@ -10,6 +11,11 @@ import o41i.uwu.services.IPlatformHelper;
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements IPlatformHelper {
+    @Override
+    public CreativeModeTab.Builder creativeTabBuilder() {
+        return net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup.builder();
+    }
+
     @Override
     public <T> Supplier<Registry<T>> createRegistry(ResourceKey<Registry<T>> key) {
         Registry<T> registry = FabricRegistryBuilder.createSimple(key).buildAndRegister();
