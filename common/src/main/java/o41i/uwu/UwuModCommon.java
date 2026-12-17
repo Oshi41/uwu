@@ -27,30 +27,26 @@ public final class UwuModCommon {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, id);
     }
 
-    public static UwuItems Items;
-    public static UwuBlocks Blocks;
-    public static UwuBlockEntities BlockEntities;
-    public static UwuCreativeTabs CreativeTabs;
-    public static UwuWireTypes WireTypes;
-    public static UwuWireFilters WireFilters;
-    public static WireSpeedUpgrades WireSpeedUpgrades;
+    public static UwuRegistries.UwuItems Items;
+    public static UwuRegistries.UwuBlocks Blocks;
+    public static UwuRegistries.UwuBlockEntities BlockEntities;
+    public static UwuRegistries.UwuCreativeTabs CreativeTabs;
+    public static UwuRegistries.UwuWireTypes WireTypes;
 
     public static void init() {
         LOG.debug("[{}] mod initializing, mod loader {}", MOD_ID, Platform.loaderName());
 
-        List<DataStorage<?>> registries = List.of(
-                Items = new UwuItems(),
-                Blocks = new UwuBlocks(),
-                BlockEntities = new UwuBlockEntities(),
-                CreativeTabs = new UwuCreativeTabs(),
-                WireTypes = new UwuWireTypes(),
-                WireFilters = new UwuWireFilters(),
-                WireSpeedUpgrades = new WireSpeedUpgrades()
+        var registries = List.of(
+                Items = new UwuRegistries.UwuItems(),
+                Blocks = new UwuRegistries.UwuBlocks(),
+                BlockEntities = new UwuRegistries.UwuBlockEntities(),
+                CreativeTabs = new UwuRegistries.UwuCreativeTabs(),
+                WireTypes = new UwuRegistries.UwuWireTypes()
         );
 
 
-        for (DataStorage<?> storage : registries) {
-            LOG.debug("[{}] Data Storage of type {} registered {} entities", MOD_ID, storage.registry.id(), storage.REFERENCES.size());
+        for (var storage : registries) {
+            LOG.debug("[{}] Data Storage of type {} registered {} entities", MOD_ID, storage.id(), storage.size());
         }
     }
 }

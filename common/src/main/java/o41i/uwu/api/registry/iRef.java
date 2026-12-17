@@ -18,4 +18,7 @@ public interface iRef<T> extends Supplier<T> {
     @Nullable
     @Override
     T get();
+
+
+    iRef<T> register(Supplier<T> createInstance);
 }

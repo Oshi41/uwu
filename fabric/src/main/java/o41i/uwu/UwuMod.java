@@ -21,7 +21,8 @@ public class UwuMod implements ModInitializer {
     @Override
     public void onInitialize() {
         UwuModCommon.init();
-        UwuModCommon.WireTypes.registry.register(UwuModCommon.rc("item"), () -> new iWireType<ItemStack>() {
+
+        UwuModCommon.WireTypes.ITEMS.register(() -> new iWireType<>() {
             @Override
             public int color() {
                 return 0;

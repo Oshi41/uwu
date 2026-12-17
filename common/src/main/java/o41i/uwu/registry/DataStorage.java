@@ -21,7 +21,7 @@ public abstract class DataStorage<T> {
         return UwuModCommon.rc(id);
     }
 
-    protected iRef<T> register(String id) {
+    protected iRef<T> get(String id) {
         return this.register(this.create(id), null);
     }
 

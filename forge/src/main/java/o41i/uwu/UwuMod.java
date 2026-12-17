@@ -25,7 +25,7 @@ public class UwuMod {
         ((ForgePlatformHelper) UwuModCommon.Platform).bind(eventBus);
         UwuModCommon.init();
 
-        UwuModCommon.WireTypes.registry.register(UwuModCommon.rc("item"), () -> new iWireType<ItemStack>() {
+        UwuModCommon.WireTypes.ITEMS.register(() -> new iWireType<>() {
             @Override
             public int color() {
                 // todo green

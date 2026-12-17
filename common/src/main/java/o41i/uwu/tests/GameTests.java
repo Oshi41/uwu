@@ -16,18 +16,18 @@ public class GameTests {
     public void dataReferenceHolder_vanillaItems(GameTestHelper helper) {
         var chestItem = Items.CHEST;
         var id = BuiltInRegistries.ITEM.getKey(chestItem);
-        var chestItemRef = UwuModCommon.Items.registry.get(id);
+        var chestItemRef = UwuModCommon.Items.get(id);
         helper.assertValueEqual(chestItemRef.get(), chestItem, "Chest item are not equal");
 
         var chestBlock = Blocks.CHEST;
         id = BuiltInRegistries.BLOCK.getKey(chestBlock);
-        var chestBlockRef = UwuModCommon.Blocks.registry.get(id);
+        var chestBlockRef = UwuModCommon.Blocks.get(id);
         helper.assertValueEqual(chestBlockRef.get(), chestBlock, "Chest block are not equal");
 
 
         var chestEntity = BlockEntityType.CHEST;
         id = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(chestEntity);
-        var chestEntityRef = UwuModCommon.BlockEntities.registry.get(id);
+        var chestEntityRef = UwuModCommon.BlockEntities.get(id);
         helper.assertValueEqual(chestEntityRef.get(), chestEntity, "Chest entity are not equal");
 
         helper.succeed();
