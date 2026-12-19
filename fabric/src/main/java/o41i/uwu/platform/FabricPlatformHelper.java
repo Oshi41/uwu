@@ -1,16 +1,27 @@
 package o41i.uwu.platform;
 
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.object.builder.v1.block.entity.FabricBlockEntityTypeBuilder;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.services.iPlatform;
+import o41i.uwu.wire.WireEntity;
 
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements iPlatform {
+
+    @Override
+    public CreativeModeTab.Builder creativeTabBuilder() {
+        return FabricItemGroup.builder();
+    }
 
     @Override
     public String platform() {

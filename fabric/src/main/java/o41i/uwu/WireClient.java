@@ -7,5 +7,6 @@ import o41i.uwu.client.WireRenderer;
 public final class WireClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
+        BlockEntityRendererRegistry.register(UwuModCommon.wireType(), WireRenderer::new);
     }
 }

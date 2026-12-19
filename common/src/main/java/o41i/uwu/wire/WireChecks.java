@@ -7,6 +7,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.GameType;
@@ -23,6 +24,17 @@ import o41i.uwu.UwuModCommon;
 /** Shared server-side GameTest scenarios for all three loaders. */
 public final class WireChecks {
     private WireChecks() {}
+
+    public static void creativeTab(GameTestHelper test) {
+        var level = test.getLevel();
+        var tab = BuiltInRegistries.CREATIVE_MODE_TAB.get(UwuModCommon.rc("uwu"));
+        test.assertTrue(tab != null, "Missing uWu creative tab");
+        tab.buildContents(new CreativeModeTab.ItemDisplayParameters(level.enabledFeatures(), false, level.registryAccess()));
+        var item = UwuModCommon.ItemWire.get();
+        test.assertTrue(tab.getIconItem().is(item), "Expected Item Wire as the tab icon");
+        test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(item)), "Item Wire missing from tab");
+        test.succeed();
+    }
 
     public static void placement(GameTestHelper test) {
         var level = test.getLevel();

@@ -8,6 +8,11 @@ import o41i.uwu.wire.WireChecks;
 @GameTestHolder(UwuModCommon.MOD_ID)
 public class WireGameTests {
     @GameTest(template = "uwu:wire_test")
+    public void creativeTab(GameTestHelper helper) {
+        WireChecks.creativeTab(helper);
+    }
+
+    @GameTest(template = "uwu:wire_test")
     public void placement(GameTestHelper helper) {
         WireChecks.placement(helper);
     }

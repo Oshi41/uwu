@@ -10,6 +10,11 @@ import o41i.uwu.wire.WireChecks;
 @PrefixGameTestTemplate(false)
 public class WireGameTests {
     @GameTest(template = "wire_test")
+    public void creativeTab(GameTestHelper helper) {
+        WireChecks.creativeTab(helper);
+    }
+
+    @GameTest(template = "wire_test")
     public void placement(GameTestHelper helper) {
         WireChecks.placement(helper);
     }

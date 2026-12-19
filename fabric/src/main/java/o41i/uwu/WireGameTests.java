@@ -7,6 +7,11 @@ import o41i.uwu.wire.WireChecks;
 
 public class WireGameTests {
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void creativeTab(GameTestHelper helper) {
+        WireChecks.creativeTab(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void placement(GameTestHelper helper) {
         WireChecks.placement(helper);
     }

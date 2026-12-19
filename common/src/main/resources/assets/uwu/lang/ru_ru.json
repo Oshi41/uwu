@@ -1,1 +1,4 @@
-{"block.uwu.item_wire":"Предметный кабель"}
+{
+  "block.uwu.item_wire": "Предметный кабель",
+  "itemGroup.uwu.main": "uWu"
+}
