@@ -28,7 +28,7 @@ public interface iRef<T> extends Supplier<T> {
      * Registers the entry if not already present.
      * @return this reference, for chaining
      */
-    iRef<T> register(Supplier<T> createInstance);
+    iRef<T> register(Supplier<? extends T> createInstance);
 
     /** True if the entry currently exists in the registry. */
     default boolean isPresent() {

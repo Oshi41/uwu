@@ -35,14 +35,9 @@ public final class UwuModCommon {
     public static final UwuRegistry<CreativeModeTab> TabsRegistry = new UwuRegistry<>(BuiltInRegistries.CREATIVE_MODE_TAB);
 
     public static final iRef<Item> ItemWire = Item.ref(rc("item_wire"));
-    public static final iRef<Block> WireBlock = Block.ref(ItemWire.id());
-    public static final iRef<BlockEntityType<?>> WireBlockEntity = BlockEntity.ref(rc("wire"));
+    public static final iRef<Block> WireBlock = Block.ref(rc("wire"));
+    public static final iRef<BlockEntityType<? extends WireEntity>> WireBlockEntity = BlockEntity.ref(WireBlock.id());
     public static final iRef<CreativeModeTab> CreativeTab = TabsRegistry.ref(rc("uwu"));
-
-    @SuppressWarnings("unchecked")
-    public static BlockEntityType<WireEntity> wireType() {
-        return (BlockEntityType<WireEntity>) WireBlockEntity.get();
-    }
 
     public static void init() {
         LOG.debug("[{}] mod initializing, mod loader {}", MOD_ID, Platform.platform());

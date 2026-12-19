@@ -20,6 +20,7 @@ import net.minecraft.world.phys.shapes.BooleanOp;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.api.registry.iRef;
 
 /** Shared server-side GameTest scenarios for all three loaders. */
 public final class WireChecks {
@@ -58,6 +59,11 @@ public final class WireChecks {
         test.assertTrue(stack.getCount() == 1, "Placement must cost exactly one item per face");
         var entity = level.getBlockEntity(pos);
         test.assertTrue(entity instanceof WireEntity, "Missing wire block entity");
+        var wireType = UwuModCommon.WireBlockEntity;
+        iRef<?> baseRef = UwuModCommon.BlockEntity.ref(wireType.fullId());
+        test.assertTrue(baseRef == wireType,
+                "The typed and base references must share registration state");
+        test.assertTrue(entity.getType() == wireType.get(), "Unexpected wire block entity type");
         level.removeBlock(pos.below(), false);
         var state = level.getBlockState(pos);
         test.assertTrue(level.getBlockEntity(pos) == entity, "Partial removal replaced the block entity");

@@ -10,6 +10,6 @@ import o41i.uwu.client.WireRenderer;
 public final class WireClient {
     @SubscribeEvent
     public static void register(EntityRenderersEvent.RegisterRenderers event) {
-        event.registerBlockEntityRenderer(UwuModCommon.wireType(), WireRenderer::new);
+        event.registerBlockEntityRenderer(UwuModCommon.WireBlockEntity.get(), WireRenderer::new);
     }
 }

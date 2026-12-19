@@ -45,25 +45,11 @@ public class UwuRegistry<T> implements iRegistry<T> {
         return this.key;
     }
 
-    /**
-     * Convenience overload for a ResourceKey.
-     *
-     * @param key
-     */
     @Override
-    public iRef<T> ref(ResourceKey<T> key) {
-        return this.entries.computeIfAbsent(key.location(), _1 -> new Ref(key));
-    }
-
-    /**
-     * Registers (or returns existing) entry under the given id.
-     *
-     * @param id
-     * @param createInstance
-     */
-    @Override
-    public iRef<T> register(ResourceLocation id, Supplier<T> createInstance) {
-        return this.ref(id).register(createInstance);
+    @SuppressWarnings("unchecked")
+    public <V extends T> iRef<V> ref(ResourceLocation id) {
+        // All views of an id share its registration state. The caller supplies the entry subtype.
+        return (iRef<V>) entries.computeIfAbsent(id, location -> new Ref(ResourceKey.create(key, location)));
     }
 
     /**
@@ -91,7 +77,7 @@ public class UwuRegistry<T> implements iRegistry<T> {
         @Nullable
         private T value;
         @Nullable
-        private Supplier<T> createInstance;
+        private Supplier<? extends T> createInstance;
 
         Ref(ResourceKey<T> key) {
             this.key = key;
@@ -128,7 +114,7 @@ public class UwuRegistry<T> implements iRegistry<T> {
          * @return this reference, for chaining
          */
         @Override
-        public iRef<T> register(Supplier<T> createInstance) {
+        public iRef<T> register(Supplier<? extends T> createInstance) {
             if (this.value == null && this.createInstance == null && createInstance != null) {
                 this.createInstance = UwuModCommon.Platform.register(UwuRegistry.this::vanilla, this.id(), createInstance);
             }
