@@ -17,7 +17,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** One surface track. All lengths are in block units. */
-public record WireShape(VoxelShape body, VoxelShape stripe) {
+public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     private static final double HEIGHT = 1.0 / 16;
     private static final double HALF_WIDTH = 1.5 / 16;
     private static final double STRIPE_HEIGHT = 1.0625 / 16;
@@ -72,7 +72,7 @@ public record WireShape(VoxelShape body, VoxelShape stripe) {
 
     private record Layout(Direction face, End forward, End back, End right, End left) {
         WireShape build() {
-            return new WireShape(layer(HALF_WIDTH, HEIGHT), layer(STRIPE_HALF_WIDTH, STRIPE_HEIGHT));
+            return new WireShape(face, layer(HALF_WIDTH, HEIGHT), layer(STRIPE_HALF_WIDTH, STRIPE_HEIGHT));
         }
 
         private VoxelShape layer(double radius, double height) {
