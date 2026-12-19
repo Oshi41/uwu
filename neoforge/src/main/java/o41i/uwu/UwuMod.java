@@ -1,11 +1,15 @@
 package o41i.uwu;
 
+import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
+import o41i.uwu.platform.NeoForgePlatformHelper;
+import o41i.uwu.wire.WireEntity;
 
 @Mod(UwuModCommon.MOD_ID)
 public class UwuMod {
     public UwuMod(IEventBus eventBus) {
+        ((NeoForgePlatformHelper) UwuModCommon.Platform).bind(eventBus);
         UwuModCommon.init();
     }
 

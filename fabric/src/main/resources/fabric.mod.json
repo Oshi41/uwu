@@ -15,8 +15,8 @@
   "icon": "${mod_id}.png",
   "environment": "*",
   "entrypoints": {
-    "fabric-gametest": [
-    ],
+    "client": ["o41i.uwu.WireClient"],
+    "fabric-gametest": ["o41i.uwu.WireGameTests"],
     "main": [
       "o41i.uwu.UwuMod"
     ]

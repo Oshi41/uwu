@@ -3,7 +3,6 @@ package o41i.uwu.platform;
 import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import o41i.uwu.events.CreateRegistryEvent;
@@ -24,9 +23,8 @@ public class ForgePlatformHelper implements iPlatform {
     }
 
     @Override
-    public <T> Supplier<T> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<T> createInstance) {
-        return new RegisterItemEvent<T>(registry, id, createInstance);
-
+    public <T, V extends T> Supplier<V> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<V> createInstance) {
+        return new RegisterItemEvent<>(FMLJavaModLoadingContext.get().getModEventBus(), registry, id, createInstance);
     }
 
     @Override

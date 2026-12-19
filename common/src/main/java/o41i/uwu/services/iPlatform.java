@@ -12,7 +12,7 @@ public interface iPlatform {
 
     boolean isModLoaded(String modId);
 
-    <T> Supplier<T> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<T> createInstance);
+    <T, V extends T> Supplier<V> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<V> createInstance);
 
     <T> Supplier<Registry<T>> createRegistry(ResourceKey<? extends Registry<T>> key);
 }

@@ -23,8 +23,9 @@ public class FabricPlatformHelper implements iPlatform {
     }
 
     @Override
-    public <T> Supplier<T> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<T> createInstance) {
-        return (Supplier<T>) Registry.registerForHolder(registry.get(), id, createInstance.get());
+    public <T, V extends T> Supplier<V> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<V> createInstance) {
+        V value = Registry.register(registry.get(), id, createInstance.get());
+        return () -> value;
     }
 
     @Override
@@ -32,6 +33,5 @@ public class FabricPlatformHelper implements iPlatform {
         var registry = FabricRegistryBuilder.createSimple((ResourceKey<Registry<T>>) key).buildAndRegister();
         UwuModCommon.LOG.info("Registered registry {}", key);
         return () -> registry;
-
     }
 }

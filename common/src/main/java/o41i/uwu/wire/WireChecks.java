@@ -1,0 +1,137 @@
+package o41i.uwu.wire;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.BooleanOp;
+import net.minecraft.world.phys.shapes.Shapes;
+import net.minecraft.world.phys.shapes.VoxelShape;
+import o41i.uwu.UwuModCommon;
+
+/** Shared server-side GameTest scenarios for all three loaders. */
+public final class WireChecks {
+    private WireChecks() {}
+
+    public static void placement(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(1, 2, 1));
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var item = (BlockItem) BuiltInRegistries.ITEM.get(UwuModCommon.rc("item_wire"));
+        var stack = new ItemStack(item, 7);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+
+        for (Direction side : Direction.values()) {
+            BlockPos support = pos.relative(side);
+            level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+            var hit = new BlockHitResult(Vec3.atCenterOf(support), side.getOpposite(), support, false);
+            var context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit);
+            test.assertTrue(item.place(context).consumesAction(), "Cannot place on " + side);
+            test.assertTrue(MultifaceBlock.hasFace(level.getBlockState(pos), side), "Missing face " + side);
+            var duplicate = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit);
+            test.assertTrue(!item.place(duplicate).consumesAction(), "Duplicate on " + side);
+        }
+
+        test.assertTrue(stack.getCount() == 1, "Placement must cost exactly one item per face");
+        var entity = level.getBlockEntity(pos);
+        test.assertTrue(entity instanceof WireEntity, "Missing wire block entity");
+        level.removeBlock(pos.below(), false);
+        var state = level.getBlockState(pos);
+        test.assertTrue(level.getBlockEntity(pos) == entity, "Partial removal replaced the block entity");
+        test.assertTrue(MultifaceBlock.availableFaces(state).size() == 5 && !MultifaceBlock.hasFace(state, Direction.DOWN),
+                "Only the unsupported face should detach");
+        test.assertTrue(drops(test, pos, item) == 1, "Expected one detached wire");
+        level.destroyBlock(pos, true);
+        test.assertTrue(drops(test, pos, item) == 6, "Breaking a bundle must recover all remaining wires");
+        test.succeed();
+    }
+
+    private static int drops(GameTestHelper test, BlockPos pos, BlockItem item) {
+        return test.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(0.5)).stream()
+                .map(ItemEntity::getItem).filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    public static void bends(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(1, 2, 1));
+        var wire = (WireBlock) BuiltInRegistries.BLOCK.get(UwuModCommon.rc("item_wire"));
+        var floor = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
+        var wall = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, floor);
+        var pad = floor.getShape(level, pos).bounds();
+        test.assertTrue(pad.getXsize() == 3.0 / 16 && pad.getYsize() == 1.0 / 16, "Wrong isolated dimensions");
+
+        level.setBlockAndUpdate(pos.east().below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), floor);
+        test.assertTrue(floor.getShape(level, pos).bounds().maxX == 1, "Straight run stops short");
+
+        level.removeBlock(pos.east(), false);
+        level.removeBlock(pos.east().below(), false);
+        var corner = pos.east().below();
+        level.setBlockAndUpdate(corner, wall);
+        var top = floor.getShape(level, pos).bounds();
+        var side = wall.getShape(level, corner).bounds().move(1, -1, 0);
+        test.assertTrue(top.maxX == side.minX && side.maxY == top.maxY, "Gap at exposed edge");
+
+        level.setBlockAndUpdate(pos.east(), Blocks.STONE.defaultBlockState());
+        test.assertTrue(floor.getShape(level, pos).bounds().equals(pad), "Wire crossed a solid obstruction");
+        var inside = floor.setValue(MultifaceBlock.getFaceProperty(Direction.EAST), true);
+        level.setBlockAndUpdate(pos, inside);
+        test.assertTrue(WireShape.at(inside, level, pos, Direction.DOWN).body().bounds().maxX == 1
+                && WireShape.at(inside, level, pos, Direction.EAST).body().bounds().minY == 0,
+                "Inside corner did not join");
+        test.succeed();
+    }
+
+    public static void wrappedCube(GameTestHelper test) {
+        var level = test.getLevel();
+        var center = test.absolutePos(new BlockPos(2, 2, 2));
+        var wire = BuiltInRegistries.BLOCK.get(UwuModCommon.rc("item_wire"));
+        level.setBlockAndUpdate(center, Blocks.STONE.defaultBlockState());
+        for (Direction side : Direction.values()) {
+            var face = MultifaceBlock.getFaceProperty(side.getOpposite());
+            level.setBlockAndUpdate(center.relative(side), wire.defaultBlockState().setValue(face, true));
+        }
+
+        for (Direction side : Direction.values()) {
+            var pos = center.relative(side);
+            var state = level.getBlockState(pos);
+            var shape = WireShape.at(state, level, pos, side.getOpposite());
+            for (Direction other : Direction.values()) {
+                if (side.getAxis() == other.getAxis()) continue;
+                var next = center.relative(other);
+                var neighbor = WireShape.at(level.getBlockState(next), level, next, other.getOpposite());
+                String edge = side + " to " + other;
+                checkSeam(test, shape.body(), neighbor.body(), side, other, "jacket " + edge);
+                checkSeam(test, shape.stripe(), neighbor.stripe(), side, other, "stripe " + edge);
+            }
+        }
+        level.removeBlock(center, false);
+        for (Direction side : Direction.values()) {
+            test.assertTrue(level.getBlockState(center.relative(side)).isAir(), "Floating wire on " + side);
+        }
+        test.succeed();
+    }
+
+    private static void checkSeam(GameTestHelper test, VoxelShape a, VoxelShape b,
+                                  Direction from, Direction to, String label) {
+        var first = a.move(from.getStepX(), from.getStepY(), from.getStepZ());
+        var second = b.move(to.getStepX(), to.getStepY(), to.getStepZ());
+        test.assertTrue(!Shapes.joinIsNotEmpty(first, second, BooleanOp.AND), "Overlapping " + label);
+        var delta = Vec3.atLowerCornerOf(to.getNormal()).subtract(Vec3.atLowerCornerOf(from.getNormal())).scale(1e-5);
+        test.assertTrue(Shapes.joinIsNotEmpty(first.move(delta.x, delta.y, delta.z), second, BooleanOp.AND),
+                "Gap in " + label);
+    }
+}

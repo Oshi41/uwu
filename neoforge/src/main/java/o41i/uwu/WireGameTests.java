@@ -1,0 +1,26 @@
+package o41i.uwu;
+
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import o41i.uwu.wire.WireChecks;
+
+@GameTestHolder(UwuModCommon.MOD_ID)
+@PrefixGameTestTemplate(false)
+public class WireGameTests {
+    @GameTest(template = "wire_test")
+    public void placement(GameTestHelper helper) {
+        WireChecks.placement(helper);
+    }
+
+    @GameTest(template = "wire_test")
+    public void bends(GameTestHelper helper) {
+        WireChecks.bends(helper);
+    }
+
+    @GameTest(template = "wire_test")
+    public void wrappedCube(GameTestHelper helper) {
+        WireChecks.wrappedCube(helper);
+    }
+}
