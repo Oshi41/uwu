@@ -3,22 +3,28 @@ package o41i.uwu.network;
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.Multimap;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
+import net.minecraft.world.Container;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.saveddata.SavedData;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.*;
+import o41i.uwu.wire.WireBlock;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -57,6 +63,14 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         var id = new NetworkKey(position, level.getGameTime());
         var existing = perName.get(id);
         if (existing != null) return existing;
+
+        return createNew(position);
+    }
+
+    private Network createNew(ChunkPos position) {
+        long ticks = level.getGameTime();
+        var id = new NetworkKey(position, ticks);
+        while (perName.containsKey(id)) id = new NetworkKey(position, ++ticks);
 
         var network = new Network(this, id);
         registerNetwork(network);
@@ -161,12 +175,37 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void onBlockCreated(Level level, BlockPos pos, BlockState state) {
-        // A block alone does not imply a source registration or storage handle.
+        if (level != this.level) return;
+
+        if (state.getBlock() instanceof WireBlock) {
+            var source = new BlockSource(level, pos);
+            var network = fromSource(source).findFirst().orElseGet(() -> adjacentNetwork(level, pos, state));
+            if (network == null) network = createNew(new ChunkPos(pos));
+            network.add(source);
+
+            for (var direction : Direction.values()) {
+                var adjacent = pos.relative(direction);
+                if (MultifaceBlock.hasFace(state, direction)) {
+                    var adjacentState = level.getBlockState(adjacent);
+                    registerInventory(network, adjacent, adjacentState, level.getBlockEntity(adjacent));
+                }
+            }
+            return;
+        }
+
+        var entity = level.getBlockEntity(pos);
+        if (isInventory(state, entity)) {
+            var network = adjacentNetwork(level, pos, state);
+            if (network != null) registerInventory(network, pos, state, entity);
+        }
     }
 
     @Override
     public void onBlockChanged(Level level, BlockPos pos, BlockState oldState, BlockState newState) {
+        if (level != this.level) return;
+
         if (oldState.getBlock() != newState.getBlock()) onBlockRemoved(level, pos, oldState);
+        onBlockCreated(level, pos, newState);
     }
 
     @Override
@@ -174,6 +213,52 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         if (level != this.level) return;
         var source = new BlockSource(level, pos);
         for (var network : fromSource(source).toList()) network.remove(source);
+    }
+
+    private iNetwork adjacentNetwork(Level level, BlockPos pos, BlockState state) {
+        boolean wire = state.getBlock() instanceof WireBlock;
+        for (var direction : Direction.values()) {
+            var adjacent = pos.relative(direction);
+            var adjacentState = level.getBlockState(adjacent);
+            boolean touchesNetwork = wire
+                    ? adjacentState.getBlock() instanceof WireBlock
+                            ? wiresConnect(state, adjacentState, direction)
+                            : MultifaceBlock.hasFace(state, direction)
+                    : adjacentState.getBlock() instanceof WireBlock
+                            && MultifaceBlock.hasFace(adjacentState, direction.getOpposite());
+            if (!touchesNetwork) continue;
+
+            var network = fromSource(new BlockSource(level, adjacent)).findFirst().orElse(null);
+            if (network != null) return network;
+
+            if (adjacentState.getBlock() instanceof WireBlock) {
+                network = fromSource(new ChunkSource(level, adjacent)).findFirst().orElse(null);
+                if (network != null) return network;
+            }
+        }
+        return null;
+    }
+
+    private boolean wiresConnect(BlockState state, BlockState adjacent, Direction along) {
+        for (var face : Direction.values()) {
+            if (face.getAxis() != along.getAxis()
+                    && MultifaceBlock.hasFace(state, face)
+                    && MultifaceBlock.hasFace(adjacent, face)) return true;
+        }
+        return false;
+    }
+
+    private void registerInventory(iNetwork network, BlockPos pos, BlockState state, BlockEntity entity) {
+        if (!isInventory(state, entity)) return;
+
+        var source = new BlockSource(level, pos);
+        if (network.getStorages(source).findAny().isPresent()) return;
+        if (entity instanceof iUniStorage<?> storage) network.add(source, storage);
+        else network.add(source);
+    }
+
+    private boolean isInventory(BlockState state, BlockEntity entity) {
+        return state.hasBlockEntity() || entity instanceof Container || entity instanceof iUniStorage<?>;
     }
 
     @Override

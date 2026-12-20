@@ -10,6 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.MultifaceBlock;
@@ -21,6 +22,8 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.registry.iRef;
+import o41i.uwu.api.source.ChunkSource;
+import o41i.uwu.network.NetworkManager;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
@@ -43,6 +46,10 @@ public final class WireChecks {
     public static void placement(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(1, 2, 1));
+        var manager = NetworkManager.create(level);
+        var chunk = new ChunkSource(level, new ChunkPos(pos));
+        test.assertTrue(manager.fromSource(chunk).findAny().isEmpty(),
+                "Unexpected network before placing the first wire");
         var player = test.makeMockPlayer(GameType.SURVIVAL);
         var item = (BlockItem) BuiltInRegistries.ITEM.get(UwuModCommon.rc("item_wire"));
         var stack = new ItemStack(item, 7);
@@ -60,6 +67,10 @@ public final class WireChecks {
         }
 
         test.assertTrue(stack.getCount() == 1, "Placement must cost exactly one item per face");
+        var networks = manager.fromSource(chunk).toList();
+        test.assertTrue(networks.size() == 1, "Placing the first wire must create one network for its chunk");
+        test.assertTrue(manager.fromName(networks.get(0).id()) == networks.get(0),
+                "The first wire network was not registered with its manager");
         var entity = level.getBlockEntity(pos);
         test.assertTrue(entity instanceof WireEntity, "Missing wire block entity");
         var wireType = UwuModCommon.WireBlockEntity;

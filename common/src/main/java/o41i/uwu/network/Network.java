@@ -7,12 +7,14 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.world.level.ChunkPos;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.source.*;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -76,7 +78,16 @@ public final class Network implements iNetwork {
             markDirty(source);
         }
         if (storage == null) {
-            if (explicit.add(source)) markDirty(source);
+            if (storagesBySource.containsKey(source)) return;
+            var discovered = manager.level == null ? List.<iUniStorage<?>>of()
+                    : UwuModCommon.wireStorages(source).toList();
+            if (discovered.isEmpty()) {
+                if (explicit.add(source)) markDirty(source);
+            } else {
+                for (var candidate : discovered) {
+                    if (storagesBySource.put(source, candidate)) markDirty(source);
+                }
+            }
         } else if (storagesBySource.put(source, storage)) {
             markDirty(source);
         }

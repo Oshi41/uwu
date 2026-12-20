@@ -8,7 +8,7 @@ import o41i.uwu.api.data.RefHolder;
 import o41i.uwu.api.data.iNBT;
 import org.apache.commons.lang3.function.TriFunction;
 
-import javax.annotation.Nullable;
+import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Supplier;

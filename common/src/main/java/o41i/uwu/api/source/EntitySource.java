@@ -26,6 +26,7 @@ public class EntitySource<T extends Entity> extends iSource<T> {
     public EntitySource(T entity) {
         this.uuid = entity.getUUID();
         this.type = entity.getType();
+        this._ref.with(entity);
     }
 
     public EntitySource() {

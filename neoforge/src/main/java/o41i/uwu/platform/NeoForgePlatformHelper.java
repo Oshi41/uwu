@@ -4,10 +4,20 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.fml.ModList;
 import o41i.uwu.events.CreateRegistryEvent;
 import o41i.uwu.events.RegisterItemEvent;
+import o41i.uwu.api.iUniStorage;
+import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.source.EntitySource;
+import o41i.uwu.api.source.ItemStackSource;
+import o41i.uwu.api.source.iSource;
+import o41i.uwu.cap.NeoForgeItemStorage;
 import o41i.uwu.services.iPlatform;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -36,5 +46,23 @@ public class NeoForgePlatformHelper implements iPlatform {
     @Override
     public <T> Supplier<Registry<T>> createRegistry(ResourceKey<? extends Registry<T>> key) {
         return new CreateRegistryEvent<>(key);
+    }
+
+    @Override
+    public @Nullable iUniStorage<ItemStack> itemStorage(iSource<?> source) {
+        IItemHandler handler = null;
+        if (source instanceof BlockSource block) {
+            var location = block.get();
+            if (location != null && location.level() != null) {
+                handler = location.level().getCapability(Capabilities.ItemHandler.BLOCK, location, null);
+            }
+        } else if (source instanceof EntitySource<?> entitySource) {
+            var entity = entitySource.get();
+            if (entity != null) handler = entity.getCapability(Capabilities.ItemHandler.ENTITY);
+        } else if (source instanceof ItemStackSource item) {
+            var stack = item.get();
+            if (stack != null) handler = stack.getCapability(Capabilities.ItemHandler.ITEM);
+        }
+        return handler == null ? null : new NeoForgeItemStorage(handler);
     }
 }

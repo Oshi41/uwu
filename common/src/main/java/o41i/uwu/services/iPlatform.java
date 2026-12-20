@@ -4,6 +4,10 @@ import net.minecraft.core.Registry;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.ItemStack;
+import o41i.uwu.api.iUniStorage;
+import o41i.uwu.api.source.iSource;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.function.Supplier;
 
@@ -18,4 +22,7 @@ public interface iPlatform {
     <T, V extends T> Supplier<V> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<V> createInstance);
 
     <T> Supplier<Registry<T>> createRegistry(ResourceKey<? extends Registry<T>> key);
+
+    @Nullable
+    iUniStorage<ItemStack> itemStorage(iSource<?> source);
 }
