@@ -1,43 +1,56 @@
 package o41i.uwu.api.source;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
-import o41i.uwu.util.UwuUtils;
+import o41i.uwu.api.data.ExactChunkPos;
 
 import java.util.Objects;
 
-public record ChunkSource(ExactChunkPos owner) implements iSource<ChunkSource.ExactChunkPos> {
+public class ChunkSource extends iSource<ExactChunkPos> {
+    public static final String TYPE = "chunk";
+    static {
+        iSource.Loaders.put(TYPE, (compoundTag, provider, minecraftServer) -> {
+            var r = new ChunkSource();
+            r._ref.with(ExactChunkPos.load(compoundTag, provider, minecraftServer));
+            return r;
+        });
+    }
+
     public ChunkSource(Level level, ChunkPos pos) {
-        this(new ExactChunkPos(level, pos));
+        this._ref.with(new ExactChunkPos(level, pos));
     }
 
     public ChunkSource(Level level, BlockPos pos) {
-        this(level, new ChunkPos(pos));
+        this._ref.with(new ExactChunkPos(level, pos));
+    }
+
+    public ChunkSource() {
+        this._ref.with(new ExactChunkPos());
     }
 
     @Override
     public int hashCode() {
-        return this.owner().hashCode();
+        return Objects.hash(this.get());
     }
 
     @Override
     public boolean equals(Object obj) {
         return obj instanceof iSource<?> other
-                && Objects.equals(this.owner(), other.owner());
+                && Objects.equals(this.get(), other.get());
     }
 
-    public record ExactChunkPos(Level level, ChunkPos pos) {
-        @Override
-        public int hashCode() {
-            return Objects.hash(UwuUtils.getDim(this.level), this.pos);
-        }
+    @Override
+    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putString("type", TYPE);
+        this.get().saveAdditional(tag, registries);
+    }
 
-        @Override
-        public boolean equals(Object obj) {
-            return obj instanceof ExactChunkPos(Level level1, ChunkPos pos1)
-                    && Objects.equals(UwuUtils.getDim(this.level), UwuUtils.getDim(level1))
-                    && Objects.equals(this.pos, pos1);
-        }
+    @Override
+    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
+        this._ref.with(ExactChunkPos.load(tag, registries, server));
     }
 }

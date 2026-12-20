@@ -1,8 +1,18 @@
 # Wire networks
 
+Use a wire network to find which storage handles can reach each other through
+placed wires. The caller supplies the handles and performs any resource transfer.
+For the search algorithm, save format and a three-chunk example, see
+[How wire networks work](NETWORK_INTERNALS.md).
+
+## Register a storage
+
 Use one saved network per name and server level. Call these APIs on the server
 thread. Choose a stable lowercase name with letters, digits, underscores or
 hyphens. The manager is shared by every dimension of the running server.
+
+In this example, `level` is a `ServerLevel`, `pos` is a `BlockPos`, `stack` is an
+`ItemStack` and `storage` is the handle the caller wants to expose.
 
 ```java
 WireNetwork network = WireNetwork.get(level, "items");
@@ -20,7 +30,30 @@ var networks = manager.from(storage);
 var destinations = network.connections().get(storage);
 ```
 
-## Explicit registration
+The two calls that register `storage` give it a physical endpoint and an item
+key. Removing the item key leaves the block endpoint connected. A second
+storage becomes reachable once it touches the same connected run of wire.
+
+## Which lookup should I use?
+
+| Question | Query |
+|---|---|
+| Which peers can this storage reach in this network? | `network.connections().get(storage)` |
+| Which peers can it reach across all opened networks? | `manager.connections().get(storage)` |
+| Which networks registered this handle? | `manager.from(storage)` |
+| Which handles are registered at this block? | `manager.nodes().get(block)` |
+| Which networks have this chunk active or have live blocks in it? | `manager.from(chunk)` |
+| Which networks remember this chunk, even when unloaded? | `manager.savedIn(chunk)` |
+| Which chunks can participate in this network's routing? | `network.chunks()` |
+| Which chunks belong to this network, including unloaded ones? | `network.savedChunks()` |
+| Which saved endpoint positions should I revisit after load? | `network.positions(chunkPos)` |
+
+Here `chunk` is a `ChunkSource` that includes the level. `chunkPos` is the
+Minecraft `ChunkPos` within the network's dimension. Query views reflect
+later changes. Copy them with `Set.copyOf(...)` before removing registrations
+in a loop. The set returned by `positions` is already a snapshot.
+
+## Change registrations
 
 - Register each member chunk with `add(chunk)`, including chunks containing
   only wire. Unloaded chunks become active when they reach FULL. Register
@@ -37,13 +70,7 @@ var destinations = network.connections().get(storage);
   Item keys remain registered independently. Use `forgetChunk(chunk)` to delete
   the membership and saved endpoint positions permanently.
 
-## Persistence and search
-
-Each named network has a SavedData file `data/uwu_wire_<name>.dat` in its
-dimension. The `Chunks` array records explicit memberships. The `Nodes` array
-records endpoint block positions and implies membership in their chunks. Older
-saves containing only `Nodes` still load. Wire-only chunks missing from those
-saves need to be registered once.
+## Restore a network
 
 Open each network with `WireNetwork.get(level, name)` after a server restart.
 This restores the manager's membership index and activates already accessible
@@ -52,19 +79,7 @@ as they load. Use `network.positions(chunkPos)` to find saved locations and
 explicitly register fresh storage handles. The network never scans inventories.
 Removing a block source also forgets its saved position.
 
-Use `network.savedChunks()` and `manager.savedIn(chunk)` for membership including
-unloaded chunks. Use `network.chunks()` for active chunks.
-
-The manager exposes read-only live views of `nodes()`, `entities()`, `items()`
-and `connections()`. Use `from(source)` or `from(storage)` to find networks.
-A chunk search includes explicit chunk registrations and active block sources
-in that chunk. Shared entries remain visible until the last registration is
-removed. Copy a view before iterating if the loop will mutate registrations.
-
-Minecraft stores wire block states in the world. `WireNetwork.recalculate()`
-calls `WireRoutes.connect()` to rebuild bidirectional reachability from those
-states. The breadth-first search visits each reachable (position, face) pair
-once and connects endpoints touching the same component. It does not retain
-individual paths or allow transfers through unloaded chunks.
-A storage touching separate runs cannot bridge them. Route discovery never
-requests a chunk load or moves resources.
+If a destination is missing, check both endpoints in `network.nodes()` or
+`network.entities()`. Then check every intervening chunk in `network.chunks()`.
+A saved position can exist without a live handle, and an unloaded wire-only
+chunk can interrupt a route even when both endpoint chunks are active.

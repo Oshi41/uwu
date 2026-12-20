@@ -312,6 +312,16 @@ class WireNetworkTest {
     }
 
     @Test
+    void networkIdentityAndCreationLocationSurviveRestore() {
+        var created = new WireNetwork(null, manager, "wire_-2_3_42_0_64_48",
+                42, new ChunkPos(-2, 3));
+        var restored = WireNetwork.load(null, manager, created.save(new CompoundTag(), null));
+        assertEquals(created.name(), restored.name());
+        assertEquals(created.createdTime(), restored.createdTime());
+        assertEquals(created.createdChunk(), restored.createdChunk());
+    }
+
+    @Test
     void unloadingBeforeActivationClearsLiveEntriesButKeepsSavedPositions() {
         var source = add(origin, a, b);
         assertEquals(Set.of(network), manager.from(chunk));

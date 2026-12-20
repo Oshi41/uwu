@@ -6,16 +6,29 @@ import net.minecraft.core.Direction;
 import o41i.uwu.api.iUniStorage;
 
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
-/** Flood each surface component once. A storage touching several components never bridges them. */
+/**
+ * One breadth-first search per connected group of wire faces. Create a fresh instance
+ * for each recalculation so cached block states and visited faces belong to one layout.
+ * The result records reachable storage pairs without retaining individual paths.
+ */
 final class WireRoutes {
     record Cell(boolean air, Set<Direction> faces) {
         static final Cell AIR = new Cell(true, Set.of());
         static final Cell CLOSED = new Cell(false, Set.of());
     }
 
-    private record Track(BlockPos pos, Direction face) {}
+    // Opposite faces can occupy the same block without touching. Position alone would merge them.
+    public record Track(BlockPos pos, Direction face) {
+        void contacts(Consumer<BlockPos> accept) {
+            accept.accept(pos);
+            for (var side : DIRECTIONS) {
+                if (side != face.getOpposite()) accept.accept(pos.relative(side));
+            }
+        }
+    }
 
     private static final Direction[] DIRECTIONS = Direction.values();
     private final Function<BlockPos, Cell> read;
@@ -36,7 +49,24 @@ final class WireRoutes {
         if (visited.add(track)) queue.add(track);
     }
 
+    boolean visited(Track track) {
+        return visited.contains(track);
+    }
+
+    /** Placement and routing must agree about exactly which faces touch. */
+    void walk(Track start, Consumer<Track> accept) {
+        visit(start.pos(), start.face());
+        while (!queue.isEmpty()) {
+            var track = queue.remove();
+            accept.accept(track);
+            for (var side : DIRECTIONS) {
+                if (side.getAxis() != track.face().getAxis()) follow(track, side);
+            }
+        }
+    }
+
     void connect(Multimap<BlockPos, iUniStorage<?>> endpoints, Multimap<iUniStorage<?>, iUniStorage<?>> result) {
+        // Start near endpoints. A disconnected run with no endpoints cannot contribute a pair.
         for (var pos : endpoints.keySet()) {
             start(pos, endpoints, result);
             for (var side : DIRECTIONS) start(pos.relative(side), endpoints, result);
@@ -46,19 +76,12 @@ final class WireRoutes {
     private void start(BlockPos pos, Multimap<BlockPos, iUniStorage<?>> endpoints,
                        Multimap<iUniStorage<?>, iUniStorage<?>> result) {
         for (var face : cell(pos).faces()) {
-            visit(pos, face);
-            if (queue.isEmpty()) continue;
+            var start = new Track(pos, face);
+            if (visited.contains(start)) continue;
             Set<iUniStorage<?>> component = new HashSet<>();
-            while (!queue.isEmpty()) {
-                var track = queue.remove();
-                component.addAll(endpoints.get(track.pos()));
-                for (var side : DIRECTIONS) {
-                    if (side != track.face().getOpposite()) {
-                        component.addAll(endpoints.get(track.pos().relative(side)));
-                    }
-                    if (side.getAxis() != track.face().getAxis()) follow(track, side);
-                }
-            }
+            walk(start, track -> track.contacts(contact -> component.addAll(endpoints.get(contact))));
+            // Emit both directions within this component only. Storages are terminals, so
+            // touching two separate runs never lets the search jump from one to the other.
             for (var from : component) {
                 for (var to : component) {
                     if (!from.equals(to)) result.put(from, to);
@@ -67,8 +90,9 @@ final class WireRoutes {
         }
     }
 
-    // Match WireShape's inside corners, coplanar runs and exposed outside corners.
+    /** Follow one edge using the same corner and obstruction rules as WireShape. */
     private void follow(Track track, Direction along) {
+        // An inside corner turns onto a perpendicular face within the same block.
         if (cell(track.pos()).faces().contains(along)) {
             visit(track.pos(), along);
             return;
@@ -78,6 +102,7 @@ final class WireRoutes {
         if (adjacent.faces().contains(track.face())) {
             visit(next, track.face());
         } else if (adjacent.air()) {
+            // An outside corner crosses open space to the next face on the same support.
             var around = next.relative(track.face());
             if (cell(around).faces().contains(along.getOpposite())) visit(around, along.getOpposite());
         }

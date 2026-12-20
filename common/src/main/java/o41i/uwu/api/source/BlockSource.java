@@ -1,43 +1,58 @@
 package o41i.uwu.api.source;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import o41i.uwu.util.UwuUtils;
+import o41i.uwu.api.data.ExactBlockPos;
 
 import java.util.Objects;
 
-public record BlockSource(ExactBlockPos owner) implements iSource<BlockSource.ExactBlockPos> {
+public class BlockSource extends iSource<ExactBlockPos> {
+    public static final String TYPE = "block";
+    static {
+        iSource.Loaders.put(TYPE, (compoundTag, provider, minecraftServer) -> {
+            var r = new BlockSource();
+            r.loadAdditional(compoundTag, provider, minecraftServer);
+            return r;
+        });
+    }
+
     public BlockSource(Level level, BlockPos pos) {
-        this(new ExactBlockPos(level, pos.immutable()));
+        this._ref.with(new ExactBlockPos(level, pos));
     }
 
     public BlockSource(BlockEntity be) {
         this(be.getLevel(), be.getBlockPos());
     }
 
+    public BlockSource() {
+        this._ref.with(new ExactBlockPos());
+    }
+
     @Override
     public int hashCode() {
-        return this.owner().hashCode();
+        return this.get().hashCode();
     }
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof iSource<?> other
-                && Objects.equals(other.owner(), this.owner);
+        if (obj instanceof iSource<?> o) {
+            return Objects.equals(this.get(), o.get());
+        }
+        return false;
     }
 
-    public record ExactBlockPos(Level level, BlockPos pos) {
-        @Override
-        public int hashCode() {
-            return Objects.hash(UwuUtils.getDim(level), pos);
-        }
+    @Override
+    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putString("type", TYPE);
+        this.get().saveAdditional(tag, registries);
+    }
 
-        @Override
-        public boolean equals(Object obj) {
-            return obj instanceof ExactBlockPos(Level level1, BlockPos pos1)
-                    && Objects.equals(UwuUtils.getDim(level1), UwuUtils.getDim(this.level))
-                    && Objects.equals(pos1, this.pos);
-        }
+    @Override
+    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
+        this.get().loadAdditional(tag, registries, server);
     }
 }

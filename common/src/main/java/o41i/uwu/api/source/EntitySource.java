@@ -1,26 +1,80 @@
 package o41i.uwu.api.source;
 
+import net.minecraft.core.HolderLookup;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
 
 import java.util.Objects;
+import java.util.UUID;
 
-public record EntitySource<T extends Entity>(T src) implements iSource<T> {
+public class EntitySource<T extends Entity> extends iSource<T> {
+    public static final String TYPE = "entity";
+    static {
+        iSource.Loaders.put(TYPE, (tag, registries, server) -> {
+            var r = new EntitySource<>();
+            r.loadAdditional(tag, registries, server);
+            return r;
+        });
+    }
 
-    @Override
-    public T owner() {
-        return src;
+    private UUID uuid;
+    private EntityType<?> type;
+
+    public EntitySource(T entity) {
+        this.uuid = entity.getUUID();
+        this.type = entity.getType();
+    }
+
+    public EntitySource() {
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(this.owner().getUUID(), this.owner().getType());
+        return Objects.hash(uuid, type);
     }
 
     @Override
     public boolean equals(Object obj) {
-        return obj instanceof iSource<?> other
-                && other.owner() instanceof Entity e
-                && Objects.equals(e.getUUID(), this.owner().getUUID())
-                && Objects.equals(e.getType(), this.owner().getType());
+        if (obj instanceof EntitySource<?> es) {
+            return Objects.equals(uuid, es.uuid)
+                    && Objects.equals(type, es.type);
+        }
+
+        if (obj instanceof iSource<?> other
+                && other.get() instanceof Entity e) {
+            return Objects.equals(uuid, e.getUUID())
+                    && Objects.equals(type, e.getType());
+        }
+
+        return false;
+    }
+
+    @Override
+    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.putString("type", TYPE);
+        tag.putUUID("uuid", uuid);
+        tag.putString("entity", type.toString());
+    }
+
+    @Override
+    public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
+        uuid = tag.getUUID("uuid");
+        type = EntityType.byString(tag.getString("entity"))
+                .orElseThrow(() -> new IllegalStateException("Unknown entity type: " + tag.getString("type")));
+
+        this._ref.clear();
+        this._ref.with(() -> {
+            for (ServerLevel level : server.getAllLevels()) {
+                if (level.getEntity(uuid) instanceof Entity e
+                        && Objects.equals(e.getType(), type)) {
+                    return (T) e;
+                }
+            }
+
+            return null;
+        });
     }
 }
