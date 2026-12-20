@@ -1,29 +1,31 @@
 package o41i.uwu.api.network;
 
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.ChunkPos;
-import net.minecraft.world.level.Level;
+import com.google.common.collect.Multimap;
 import o41i.uwu.api.iUniStorage;
-import o41i.uwu.api.transfer.iTransferResult;
-import o41i.uwu.api.transfer.iTransferRule;
+import o41i.uwu.api.source.*;
 
-import java.util.stream.Stream;
+import java.util.Set;
 
-/** One server level and resource type. All calls run on the server thread. */
-public interface iNetwork<T> {
-    Stream<iUniStorage<T>> allNodes();
+/** Server-thread API. All collection views are live and read-only. */
+public interface iNetwork {
+    /** Active chunks only. */
+    Set<ChunkSource> chunks();
+    Multimap<ItemStackSource, iUniStorage<?>> items();
+    Multimap<EntitySource<?>, iUniStorage<?>> entities();
+    Multimap<BlockSource, iUniStorage<?>> nodes();
+    Multimap<iUniStorage<?>, iUniStorage<?>> connections();
 
-    /** Reachable inventories, excluding the sender. */
-    Stream<iUniStorage<T>> connections(iUniStorage<T> from);
+    boolean is(iSource<?> source);
 
-    iTransferResult<T> process(iTransferRule<T> request);
+    /** Activate a chunk, or associate one or more storage handles with an endpoint. */
+    boolean add(iSource<?> source, iUniStorage<?>... storages);
 
-    /** Notify after placement, state changes or inventory capability changes. */
-    void onNodeChanged(BlockPos pos);
+    /** Recheck routes after wire changes or entity movement. */
+    boolean update(iSource<?> source);
 
-    void onChunkStateChanged(Level level, ChunkPos pos, boolean isLoaded);
+    /** Detach one storage without affecting the other handles registered for the source. */
+    boolean remove(iSource<?> source, iUniStorage<?> storage);
 
-    void associate(iUniStorage<T> node);
-
-    void onNodeRemoved(Level level, BlockPos pos);
+    /** Forget an endpoint or unload a chunk while retaining membership and saved block positions. */
+    boolean remove(iSource<?> source);
 }

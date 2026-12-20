@@ -4,11 +4,17 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
-import o41i.uwu.wire.WireChecks;
+import o41i.uwu.tests.NetworkChecks;
+import o41i.uwu.tests.WireChecks;
 
 @GameTestHolder(UwuModCommon.MOD_ID)
 @PrefixGameTestTemplate(false)
 public class WireGameTests {
+    @GameTest(template = "wire_test")
+    public void networkSources(GameTestHelper helper) {
+        NetworkChecks.sources(helper);
+    }
+
     @GameTest(template = "wire_test")
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);

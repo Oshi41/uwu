@@ -28,7 +28,7 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
 
     private enum End { STOP, EDGE, WRAP }
 
-    static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face) {
+    public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face) {
         Direction u = firstTangent(face);
         Direction v = u.getClockWise(face.getAxis());
         var cursor = new BlockPos.MutableBlockPos();

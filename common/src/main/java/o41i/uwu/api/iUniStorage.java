@@ -5,9 +5,6 @@ import o41i.uwu.api.transfer.iTransferResult;
 import java.util.List;
 
 public interface iUniStorage<T> {
-    // current storage owner
-    iSource<?> source();
-
     // current inventory
     List<iUniStack<T>> stacks();
 

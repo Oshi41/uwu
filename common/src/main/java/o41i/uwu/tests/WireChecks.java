@@ -1,4 +1,4 @@
-package o41i.uwu.wire;
+package o41i.uwu.tests;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -21,6 +21,9 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.registry.iRef;
+import o41i.uwu.wire.WireBlock;
+import o41i.uwu.wire.WireEntity;
+import o41i.uwu.wire.WireShape;
 
 /** Shared server-side GameTest scenarios for all three loaders. */
 public final class WireChecks {

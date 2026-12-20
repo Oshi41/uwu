@@ -3,9 +3,15 @@ package o41i.uwu;
 import net.fabricmc.fabric.api.gametest.v1.FabricGameTest;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
-import o41i.uwu.wire.WireChecks;
+import o41i.uwu.tests.NetworkChecks;
+import o41i.uwu.tests.WireChecks;
 
 public class WireGameTests {
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void networkSources(GameTestHelper helper) {
+        NetworkChecks.sources(helper);
+    }
+
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);

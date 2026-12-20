@@ -1,38 +1,70 @@
-# Conduit networks
+# Wire networks
 
-Create one network for each compatible conduit type in each server level.
-Keep the network and rule instances for the lifetime of the level.
+Use one saved network per name and server level. Call these APIs on the server
+thread. Choose a stable lowercase name with letters, digits, underscores or
+hyphens. The manager is shared by every dimension of the running server.
 
 ```java
-ConduitNetwork<ItemStack> items = new ConduitNetwork<>(level, itemAdapter);
-var destinations = items.connections(sender).toList();
-var result = items.process(rule);
+WireNetwork network = WireNetwork.get(level, "items");
+WireNetworkManager manager = WireNetworkManager.get(level.getServer());
+
+var chunk = new ChunkSource(level, pos);
+var block = new BlockSource(level, pos);
+var item = new ItemStackSource(stack);
+network.add(chunk);
+network.add(block, storage);
+network.add(item, storage);
+
+var itemStorages = manager.items().get(item);
+var networks = manager.from(storage);
+var destinations = network.connections().get(storage);
 ```
 
-Construction subscribes to block changes and chunk accessibility events and indexes
-already accessible chunks. Call `onNodeChanged(pos)` when a capability changes
-without a block-state update. Run all calls on the server thread.
+## Explicit registration
 
-## Adapter responsibilities
+- Register each member chunk with `add(chunk)`, including chunks containing
+  only wire. Unloaded chunks become active when they reach FULL. Register
+  one or more compatible handles with
+  `add(source, firstStorage, secondStorage)`. Repeated entries are ignored.
+- An item key identifies an item and a snapshot of its components, ignoring
+  count. Register the same handle under a block or entity to give it a physical
+  endpoint. One item key can have several handles at different locations.
+- Use `remove(source, storage)` to detach one handle or `remove(source)` to
+  detach all handles for that source. Other registrations stay intact.
+- Call `update(entitySource)` when the entity moves. Block changes that affect
+  wires or exposed corners trigger route updates through the server mixin.
+- Chunk unload or `remove(chunk)` detaches the chunk's live blocks and entities.
+  Item keys remain registered independently. Use `forgetChunk(chunk)` to delete
+  the membership and saved endpoint positions permanently.
 
-- Enumerate compatible wire positions in the supplied chunk on load. Prefer a
-  position index or wire block entities over scanning every block.
-- Return a positive per-tick capacity for wires. All six faces connect.
-- Resolve adjacent inventories from the supplied chunk only. Use one stable
-  handle per inventory position. Inventories terminate paths.
-- Move the requested variant directly, respecting the supplied limit and current
-  inventory contents. Return only the amount committed. A failed insertion must
-  leave the sender whole. Simulating both operations alone cannot guarantee this.
+## Persistence and search
 
-## Routing and timing
+Each named network has a SavedData file `data/uwu_wire_<name>.dat` in its
+dimension. The `Chunks` array records explicit memberships. The `Nodes` array
+records endpoint block positions and implies membership in their chunks. Older
+saves containing only `Nodes` still load. Wire-only chunks missing from those
+saves need to be registered once.
 
-Each source search maximizes the minimum wire capacity along a path. Cached
-search trees are invalidated by wire changes. A route is checked against loaded
-chunks and current usage before each move. Saturated paths can be bypassed.
-One source/stack/destination attempt uses one path. Parallel paths are not summed.
+Open each network with `WireNetwork.get(level, name)` after a server restart.
+This restores the manager's membership index and activates already accessible
+chunks without loading terrain. The chunk status hook activates other members
+as they load. Use `network.positions(chunkPos)` to find saved locations and
+explicitly register fresh storage handles. The network never scans inventories.
+Removing a block source also forgets its saved position.
 
-For example, wires rated 64, 16 and 32 allow 16 units per tick. If another
-transfer already used 10 on the middle wire, 6 remain on that path. The rule
-also limits the total per destination over its tick delay (default 24 ticks).
-Only committed amounts consume either allowance. Call process when a transfer
-is needed. No background task moves resources along wires.
+Use `network.savedChunks()` and `manager.savedIn(chunk)` for membership including
+unloaded chunks. Use `network.chunks()` for active chunks.
+
+The manager exposes read-only live views of `nodes()`, `entities()`, `items()`
+and `connections()`. Use `from(source)` or `from(storage)` to find networks.
+A chunk search includes explicit chunk registrations and active block sources
+in that chunk. Shared entries remain visible until the last registration is
+removed. Copy a view before iterating if the loop will mutate registrations.
+
+Minecraft stores wire block states in the world. `WireNetwork.recalculate()`
+calls `WireRoutes.connect()` to rebuild bidirectional reachability from those
+states. The breadth-first search visits each reachable (position, face) pair
+once and connects endpoints touching the same component. It does not retain
+individual paths or allow transfers through unloaded chunks.
+A storage touching separate runs cannot bridge them. Route discovery never
+requests a chunk load or moves resources.
