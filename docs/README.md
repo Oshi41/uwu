@@ -11,6 +11,7 @@ The aim is to place wires on surfaces and let chests, machines, entities, and ot
 - Server-side networks are indexed and persisted per Minecraft level.
 - Wire routing primitives exist, but automatic route filtering is not yet integrated into `Network.getConnections`.
 - Item storage is adapted across Fabric, Forge, and NeoForge.
+- The Wire Probe highlights nearby wire networks and reports the clicked network ID and node count.
 - No automated transfer rule or in-world transfer engine is active yet.
 
 ## Resource model

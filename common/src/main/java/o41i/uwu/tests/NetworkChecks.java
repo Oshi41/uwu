@@ -2,6 +2,7 @@ package o41i.uwu.tests;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.Direction;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -9,6 +10,11 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.GameType;
 import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
@@ -123,6 +129,12 @@ public final class NetworkChecks {
         network.add(source);
         test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
                 "Wire block creation did not register the block source");
+
+        var player = test.makeMockPlayer(GameType.SURVIVAL);
+        var hit = new BlockHitResult(Vec3.atCenterOf(wirePos), Direction.UP, wirePos, false);
+        var context = new UseOnContext(player, InteractionHand.MAIN_HAND, hit);
+        test.assertTrue(UwuModCommon.WireProbe.get().useOn(context).consumesAction(),
+                "Wire Probe did not consume right-click");
 
         var changedState = wireState.setValue(MultifaceBlock.getFaceProperty(Direction.WEST), false);
         level.setBlockAndUpdate(wirePos, changedState);

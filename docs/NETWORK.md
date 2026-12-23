@@ -203,7 +203,16 @@ Platform adapters:
 - NeoForge uses `Capabilities.ItemHandler.BLOCK`, `ENTITY`, and `ITEM`.
 - The common fallback uses vanilla `Container` and `ItemEntity` APIs.
 
-## 13. Planned transfer rules
+## 13. Wire Probe
+
+The `wire_probe` item exposes network state in the game.
+
+- While held, nearby wire block entities render with a translucent probe effect that fades with distance.
+- Right-clicking a network block or an adjacent network node resolves the current network from `iNetworkManager`.
+- The action reports the network key and the number of registered nodes in the action-bar chat message.
+- The item is registered in the shared creative tab and uses the existing `wire_probe.png` texture.
+
+## 14. Planned transfer rules
 
 `iTransferRule<T>` defines the future four-step pipeline:
 

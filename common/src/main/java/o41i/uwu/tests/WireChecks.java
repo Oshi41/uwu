@@ -40,6 +40,10 @@ public final class WireChecks {
         var item = UwuModCommon.ItemWire.get();
         test.assertTrue(tab.getIconItem().is(item), "Expected Item Wire as the tab icon");
         test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(item)), "Item Wire missing from tab");
+        var probe = UwuModCommon.WireProbe.get();
+        test.assertTrue(probe != null, "Missing Wire Probe item");
+        test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(probe)),
+                "Wire Probe missing from tab");
         test.succeed();
     }
 

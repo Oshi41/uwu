@@ -18,6 +18,7 @@ import o41i.uwu.services.iPlatform;
 import o41i.uwu.transfer.ItemWireResource;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireEntity;
+import o41i.uwu.item.WireProbeItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -43,6 +44,7 @@ public final class UwuModCommon {
     public static final UwuRegistry<iWireResource<?>> WireResourcesRegistry = new UwuRegistry<>(rc("wire_resource"));
 
     public static final iRef<Item> ItemWire = Item.ref(rc("item_wire"));
+    public static final iRef<Item> WireProbe = Item.ref(rc("wire_probe"));
     public static final iRef<Block> WireBlock = Block.ref(rc("wire"));
     public static final iRef<BlockEntityType<? extends WireEntity>> WireBlockEntity = BlockEntity.ref(WireBlock.id());
     public static final iRef<CreativeModeTab> CreativeTab = TabsRegistry.ref(rc("uwu"));
@@ -64,10 +66,14 @@ public final class UwuModCommon {
         ItemResource.register(ItemWireResource::new);
         WireBlock.register(WireBlock::new);
         ItemWire.register(() -> new BlockItem(WireBlock.get(), new Item.Properties()));
+        WireProbe.register(() -> new WireProbeItem(new Item.Properties().stacksTo(1)));
         CreativeTab.register(() -> Platform.creativeTabBuilder()
                 .title(Component.translatable("itemGroup.uwu.main"))
                 .icon(() -> ItemWire.get().getDefaultInstance())
-                .displayItems((parameters, output) -> output.accept(ItemWire.get()))
+                .displayItems((parameters, output) -> {
+                    output.accept(ItemWire.get());
+                    output.accept(WireProbe.get());
+                })
                 .build());
     }
 }

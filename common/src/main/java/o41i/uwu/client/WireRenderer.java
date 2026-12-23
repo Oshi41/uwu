@@ -4,6 +4,8 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
@@ -19,8 +21,9 @@ import java.util.IdentityHashMap;
 import java.util.Map;
 
 public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
-    private static final RenderType MATERIAL = RenderType.entitySolid(
-            UwuModCommon.rc("textures/block/item_wire.png"));
+    private static final ResourceLocation TEXTURE =
+            UwuModCommon.rc("textures/block/item_wire.png");
+    private static final float PROBE_RANGE = 32.0f;
 
     private final Map<WireShape, Vertex[]> meshes = new IdentityHashMap<>();
 
@@ -29,10 +32,21 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     @Override
     public void render(WireEntity wire, float partialTick, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
-        VertexConsumer vertices = buffers.getBuffer(MATERIAL);
+        var player = Minecraft.getInstance().player;
+        boolean probeHeld = player != null
+                && (player.getMainHandItem().is(UwuModCommon.WireProbe.get())
+                || player.getOffhandItem().is(UwuModCommon.WireProbe.get()));
+        float alpha = 0.0f;
+        if (probeHeld) {
+            float distance = (float) Math.sqrt(player.distanceToSqr(wire.getBlockPos().getCenter()));
+            alpha = Math.max(0.0f, 1.0f - distance / PROBE_RANGE);
+        }
+        VertexConsumer vertices = buffers.getBuffer(probeHeld
+                ? RenderType.entityTranslucent(TEXTURE)
+                : RenderType.entitySolid(TEXTURE));
         for (WireShape part : wire.visibleParts()) {
             for (Vertex vertex : meshes.computeIfAbsent(part, WireRenderer::bake)) {
-                vertex.draw(pose.last(), vertices, light, overlay);
+                vertex.draw(pose.last(), vertices, light, overlay, alpha);
             }
         }
     }
@@ -95,8 +109,9 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     }
 
     private record Vertex(float x, float y, float z, float u, float v, Direction normal) {
-        void draw(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay) {
-            buffer.addVertex(pose, x, y, z).setColor(0xffffffff).setUv(u, v)
+        void draw(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay, float alpha) {
+            int color = alpha <= 0 ? 0xffffffff : ((int) (alpha * 255) << 24) | 0x00ffffff;
+            buffer.addVertex(pose, x, y, z).setColor(color).setUv(u, v)
                     .setOverlay(overlay).setLight(light)
                     .setNormal(pose, normal.getStepX(), normal.getStepY(), normal.getStepZ());
         }

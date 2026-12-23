@@ -1,4 +1,7 @@
 {
   "block.uwu.wire": "Wire",
+  "item.uwu.wire_probe": "Wire Probe",
+  "message.uwu.wire_probe.no_network": "No network found",
+  "message.uwu.wire_probe.network": "Network %s, %s nodes",
   "itemGroup.uwu.main": "uWu"
 }
