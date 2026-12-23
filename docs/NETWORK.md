@@ -152,7 +152,9 @@ The WireRoutes implementation has no explicit chunk-availability loading mechani
 
 ## 11. Reachability algorithm
 
-The network API currently exposes storage reachability, not paths.
+The network API is not currently route-aware. `Network.getConnections(from)` returns every storage registered in the network except `from`.
+
+`WireRoutes` is a separate routing primitive. It is implemented but is not called by the current `Network` or `NetworkManager` implementation.
 
 `WireRoutes` performs a breadth-first search for a connected component of wire faces.
 

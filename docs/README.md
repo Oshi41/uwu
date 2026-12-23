@@ -9,7 +9,7 @@ The aim is to place wires on surfaces and let chests, machines, entities, and ot
 - A surface-mounted `item_wire` block is implemented and supports multiple directions on a single block.
 - The common network API registers block, chunk, entity, and item-stack sources.
 - Server-side networks are indexed and persisted per Minecraft level.
-- Reachable storage pairs are calculated from connected wire faces.
+- Wire routing primitives exist, but automatic route filtering is not yet integrated into `Network.getConnections`.
 - Item storage is adapted across Fabric, Forge, and NeoForge.
 - No automated transfer rule or in-world transfer engine is active yet.
 

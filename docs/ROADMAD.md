@@ -34,7 +34,7 @@ This roadmap documents the current implementation and the next implementation st
 - Block-state change and chunk-status mixins.
 - Persistence of network keys and block/chunk membership.
 - Runtime storage handle discovery and rediscovery.
-- Reachability calculation through connected wire-face components.
+- A wire routing primitive that calculates connected wire-face components, not yet integrated with `Network.getConnections`.
 
 ### Resources
 
