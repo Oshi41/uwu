@@ -13,6 +13,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void networkLifecycle(GameTestHelper helper) {
+        NetworkChecks.lifecycle(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

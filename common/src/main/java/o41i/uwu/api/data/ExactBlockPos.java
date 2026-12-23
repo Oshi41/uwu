@@ -17,7 +17,7 @@ public class ExactBlockPos extends BlockPos implements iExactPos {
 
     public ExactBlockPos(Level level, BlockPos pos) {
         super(pos);
-        _dim = level.dimension().location();
+        _dim = level == null ? ResourceLocation.withDefaultNamespace("overworld") : level.dimension().location();
         _level.with(level);
     }
 
@@ -38,7 +38,7 @@ public class ExactBlockPos extends BlockPos implements iExactPos {
     @Override
     public boolean equals(Object pOther) {
         return pOther instanceof ExactBlockPos pos
-                && pos._dim.equals(_dim)
+                && Objects.equals(pos._dim, _dim)
                 && super.equals(pOther);
     }
 

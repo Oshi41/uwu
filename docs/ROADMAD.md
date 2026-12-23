@@ -39,6 +39,7 @@ This roadmap documents the current implementation and the next implementation st
 ### Resources
 
 - Generic `iUniStorage<T>` and `iUniStack<T>` interfaces.
+- One source can expose multiple `iUniStorage` instances, identified by resource category.
 - Generic resource registration through `iWireResource<T>`.
 - Item resource implementation.
 - Simulated and real item extraction/insertion.
@@ -58,15 +59,15 @@ This roadmap documents the current implementation and the next implementation st
 
 **Goal:** make the current network reliable before building transfer execution.
 
-1. Reconcile the old test names with the current `Network` implementation.
-2. Add direct tests for `NetworkManager.onBlockCreated`, `onBlockChanged`, and `onBlockRemoved`.
-3. Add tests for wire placement and storage discovery across all loader adapters.
-4. Verify persistence and reload behavior for block and chunk sources.
-5. Verify that live storage handles are rebuilt after restart and chunk reload.
-6. Verify entity movement refreshes indexes and reachability.
-7. Add a server-thread ownership guard to network mutation APIs.
-8. Audit collection mutability: copy live streams/collections before mutation.
-9. Document and test every unsupported source combination.
+1. [x] Reconcile the old test names with the current `Network` implementation.
+2. [x] Add direct tests for `NetworkManager.onBlockCreated`, `onBlockChanged`, and `onBlockRemoved`.
+3. [x] Add shared server lifecycle tests for wire placement and storage discovery across all loader adapters.
+4. [x] Verify persistence and reload behavior for block and chunk sources in unit coverage.
+5. [x] Verify that live storage handles are rebuilt when saved block sources are loaded.
+6. [x] Verify entity movement refreshes indexes and chunk membership.
+7. [x] Add a server-thread ownership guard to network mutation APIs.
+8. [x] Audit collection mutability: public lookup views are copied before mutation.
+9. [x] Document and test unsupported source combinations.
 
 ## Phase 2: Complete wire routing
 

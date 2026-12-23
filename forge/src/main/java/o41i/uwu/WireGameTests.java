@@ -14,6 +14,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = "uwu:wire_test")
+    public void networkLifecycle(GameTestHelper helper) {
+        NetworkChecks.lifecycle(helper);
+    }
+
+    @GameTest(template = "uwu:wire_test")
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

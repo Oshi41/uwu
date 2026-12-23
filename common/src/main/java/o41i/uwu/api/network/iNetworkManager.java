@@ -20,6 +20,9 @@ public interface iNetworkManager extends iNBT {
 
     void onNeighbourUpdated(Level level, BlockPos pos, BlockState pState, Block neighbourBlock, BlockPos neighbourPos, boolean movedByPiston);
 
+    default void onEntityMoved(Level level, iSource<?> source) {
+    }
+
     iNetwork fromName(NetworkKey key);
     Stream<iNetwork> fromSource(iSource<?> source);
 

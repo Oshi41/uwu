@@ -41,6 +41,11 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     private final Multimap<EntitySource<?>, iNetwork> perEntity = HashMultimap.create();
     private final Multimap<ItemStackSource, iNetwork> perItem = HashMultimap.create();
     private final Map<ChunkSource, Map<iNetwork, Integer>> chunkReferences = new HashMap<>();
+    private final Map<EntitySource<?>, ChunkSource> entityChunks = new HashMap<>();
+
+    private void requireServerThread() {
+        NetworkThread.requireServerThread(level);
+    }
 
     public static NetworkManager create(ServerLevel level) {
         var factory = new Factory<>(() -> new NetworkManager(level),
@@ -60,6 +65,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     /** Return the existing network at this creation key, or create and index it. */
     public Network create(ChunkPos position) {
+        requireServerThread();
         var id = new NetworkKey(position, level.getGameTime());
         var existing = perName.get(id);
         if (existing != null) return existing;
@@ -80,6 +86,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        requireServerThread();
         var savedNetworks = new ListTag();
         for (var network : perName.values()) {
             var data = new CompoundTag();
@@ -92,6 +99,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        requireServerThread();
         for (var network : List.copyOf(perName.values())) {
             removeSources(network, network.getAllNodes().toList());
         }
@@ -120,7 +128,9 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
             case EntitySource<?> entity -> {
                 perEntity.put(entity, network);
-                changeChunk(new ChunkSource(entity.get().level(), entity.get().chunkPosition()), network, 1);
+                var chunk = new ChunkSource(entity.get().level(), entity.get().chunkPosition());
+                entityChunks.putIfAbsent(entity, chunk);
+                changeChunk(chunk, network, 1);
             }
             case ItemStackSource item -> perItem.put(item, network);
             default -> throw new IllegalArgumentException("Unsupported source: " + source.getClass().getName());
@@ -148,11 +158,28 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
             case EntitySource<?> entity -> {
                 perEntity.remove(entity, network);
-                changeChunk(new ChunkSource(entity.get().level(), entity.get().chunkPosition()), network, -1);
+                var chunk = entityChunks.get(entity);
+                if (chunk != null) changeChunk(chunk, network, -1);
+                if (perEntity.get(entity).isEmpty()) entityChunks.remove(entity);
             }
             case ItemStackSource item -> perItem.remove(item, network);
             default -> throw new IllegalArgumentException("Unsupported source: " + source.getClass().getName());
         }
+        setDirty();
+    }
+
+    void entityMoved(Network network, EntitySource<?> entity) {
+        requireServerThread();
+        if (entity.get() == null) return;
+        var previous = entityChunks.get(entity);
+        var next = new ChunkSource(entity.get().level(), entity.get().chunkPosition());
+        if (previous != null && previous.equals(next)) return;
+        if (previous == null) previous = next;
+        for (var registered : List.copyOf(perEntity.get(entity))) {
+            changeChunk(previous, registered, -1);
+            changeChunk(next, registered, 1);
+        }
+        entityChunks.put(entity, next);
         setDirty();
     }
 
@@ -175,6 +202,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void onBlockCreated(Level level, BlockPos pos, BlockState state) {
+        requireServerThread();
         if (level != this.level) return;
 
         if (state.getBlock() instanceof WireBlock) {
@@ -202,14 +230,28 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void onBlockChanged(Level level, BlockPos pos, BlockState oldState, BlockState newState) {
+        requireServerThread();
         if (level != this.level) return;
 
+        if (oldState.getBlock() instanceof WireBlock && newState.getBlock() instanceof WireBlock) {
+            for (var direction : Direction.values()) {
+                if (MultifaceBlock.hasFace(oldState, direction)
+                        && !MultifaceBlock.hasFace(newState, direction)) {
+                    var inventoryPos = pos.relative(direction);
+                    var inventorySource = new BlockSource(level, inventoryPos);
+                    for (var network : fromSource(inventorySource).toList()) network.remove(inventorySource);
+                }
+            }
+            onBlockCreated(level, pos, newState);
+            return;
+        }
         if (oldState.getBlock() != newState.getBlock()) onBlockRemoved(level, pos, oldState);
         onBlockCreated(level, pos, newState);
     }
 
     @Override
     public void onBlockRemoved(Level level, BlockPos pos, BlockState state) {
+        requireServerThread();
         if (level != this.level) return;
         var source = new BlockSource(level, pos);
         for (var network : fromSource(source).toList()) network.remove(source);
@@ -252,7 +294,6 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         if (!isInventory(state, entity)) return;
 
         var source = new BlockSource(level, pos);
-        if (network.getStorages(source).findAny().isPresent()) return;
         if (entity instanceof iUniStorage<?> storage) network.add(source, storage);
         else network.add(source);
     }
@@ -263,18 +304,28 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     @Override
     public void onChunkLoaded(Level level, ChunkPos pos) {
+        requireServerThread();
         // Registrations remain indexed while chunks are inactive.
     }
 
     @Override
     public void onChunkUnloaded(Level level, ChunkPos pos) {
+        requireServerThread();
         // Keep saved membership available for the next chunk load.
     }
 
     @Override
     public void onNeighbourUpdated(Level level, BlockPos pos, BlockState state,
                                    Block neighbourBlock, BlockPos neighbourPos, boolean movedByPiston) {
+        requireServerThread();
         // Connectivity changes do not alter source-to-network registrations.
+    }
+
+    @Override
+    public void onEntityMoved(Level level, iSource<?> source) {
+        requireServerThread();
+        if (level != this.level || !(source instanceof EntitySource<?> entity)) return;
+        for (var network : fromSource(entity).toList()) network.update(entity);
     }
 
     @Override

@@ -5,6 +5,8 @@ import net.fabricmc.fabric.api.transfer.v1.storage.Storage;
 import net.fabricmc.fabric.api.transfer.v1.storage.StorageView;
 import net.fabricmc.fabric.api.transfer.v1.transaction.Transaction;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.transfer.ItemStackUniStack;
@@ -18,6 +20,11 @@ public final class FabricItemStorage implements iUniStorage<ItemStack> {
 
     public FabricItemStorage(Storage<ItemVariant> storage) {
         this.storage = storage;
+    }
+
+    @Override
+    public ResourceLocation resourceId() {
+        return UwuModCommon.rc("item");
     }
 
     @Override

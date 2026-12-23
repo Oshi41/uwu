@@ -32,6 +32,10 @@ public final class Network implements iNetwork {
         this.id = id;
     }
 
+    private void requireServerThread() {
+        NetworkThread.requireServerThread(manager.level);
+    }
+
     @Override
     public NetworkKey id() {
         return new NetworkKey(id.position(), id.ticks());
@@ -61,6 +65,7 @@ public final class Network implements iNetwork {
 
     @Override
     public void add(iSource<?> source, iUniStorage<?> storage) {
+        requireServerThread();
         if (source == null) throw new IllegalArgumentException("Source cannot be null");
         if (source instanceof ChunkSource && storage != null) {
             throw new IllegalArgumentException("Chunks cannot register storage handles");
@@ -78,7 +83,6 @@ public final class Network implements iNetwork {
             markDirty(source);
         }
         if (storage == null) {
-            if (storagesBySource.containsKey(source)) return;
             var discovered = manager.level == null ? List.<iUniStorage<?>>of()
                     : UwuModCommon.wireStorages(source).toList();
             if (discovered.isEmpty()) {
@@ -95,6 +99,7 @@ public final class Network implements iNetwork {
 
     @Override
     public void remove(iSource<?> source, iUniStorage<?> storage) {
+        requireServerThread();
         if (source == null || !sources.contains(source)) return;
 
         boolean changed;
@@ -114,6 +119,14 @@ public final class Network implements iNetwork {
         }
     }
 
+    @Override
+    public void update(iSource<?> source) {
+        requireServerThread();
+        if (source == null || !sources.contains(source)) return;
+        if (source instanceof EntitySource<?> entity) manager.entityMoved(this, entity);
+        markDirty(source);
+    }
+
     private void markDirty(iSource<?> source) {
         dirty.add(source);
         manager.setDirty();
@@ -131,6 +144,7 @@ public final class Network implements iNetwork {
 
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        requireServerThread();
         id.saveAdditional(tag, registries);
         var savedSources = new ListTag();
         for (var source : sources) {
@@ -154,6 +168,7 @@ public final class Network implements iNetwork {
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        requireServerThread();
         manager.unregisterNetwork(this);
         manager.removeSources(this, Set.copyOf(sources));
         sources.clear();
@@ -174,7 +189,15 @@ public final class Network implements iNetwork {
                 if (source == null) continue;
 
                 sources.add(source);
-                if (data.getBoolean("explicit")) explicit.add(source);
+                if (data.getBoolean("explicit")) {
+                    explicit.add(source);
+                } else if (source instanceof BlockSource) {
+                    if (manager.level != null) {
+                        for (var storage : UwuModCommon.wireStorages(source).toList()) {
+                            storagesBySource.put(source, storage);
+                        }
+                    }
+                }
                 manager.sourceAdded(this, source);
             }
         }

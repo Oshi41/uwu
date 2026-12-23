@@ -9,6 +9,7 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
@@ -78,6 +79,7 @@ public final class NetworkChecks {
                 .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true)
                 .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
         level.setBlockAndUpdate(wirePos, wireState);
+        manager.onBlockCreated(level, wirePos, wireState);
         var wireSource = new BlockSource(level, wirePos);
         test.assertTrue(manager.fromSource(wireSource).anyMatch(value -> value == network),
                 "A wire next to an inventory must join the inventory's network");
@@ -105,7 +107,52 @@ public final class NetworkChecks {
         test.succeed();
     }
 
+    public static void lifecycle(GameTestHelper test) {
+        var level = test.getLevel();
+        var manager = NetworkManager.create(level);
+        var wirePos = test.absolutePos(new BlockPos(1, 2, 1));
+        level.setBlockAndUpdate(wirePos.below(), Blocks.STONE.defaultBlockState());
+        var wire = (WireBlock) UwuModCommon.WireBlock.get();
+        var wireState = wire.defaultBlockState()
+                .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true)
+                .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
+        level.setBlockAndUpdate(wirePos, wireState);
+
+        var source = new BlockSource(level, wirePos);
+        var network = manager.create(new ChunkPos(wirePos));
+        network.add(source);
+        test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
+                "Wire block creation did not register the block source");
+
+        var changedState = wireState.setValue(MultifaceBlock.getFaceProperty(Direction.WEST), false);
+        level.setBlockAndUpdate(wirePos, changedState);
+        manager.onBlockChanged(level, wirePos, wireState, changedState);
+        test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
+                "Changing one wire face removed the wire block source");
+
+        level.removeBlock(wirePos, false);
+        manager.onBlockRemoved(level, wirePos, changedState);
+        test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
+                "Wire block removal did not unregister the block source");
+
+        var entity = new ItemEntity(level, wirePos.getX() + 0.5, wirePos.getY() + 0.5, wirePos.getZ() + 0.5,
+                new ItemStack(Items.STONE, 1));
+        level.addFreshEntity(entity);
+        var entitySource = new EntitySource<>(entity);
+        network.add(entitySource);
+        entity.setPos(wirePos.getX() + 8.5, wirePos.getY() + 0.5, wirePos.getZ() + 0.5);
+        network.update(entitySource);
+        test.assertTrue(manager.fromSource(entitySource).anyMatch(value -> value == network),
+                "Entity movement removed or missed the entity source");
+
+        test.succeed();
+    }
+
     private static final class Probe implements iUniStorage<Object> {
+        @Override
+        public ResourceLocation resourceId() {
+            return UwuModCommon.rc("item");
+        }
         @Override
         public List<iUniStack<Object>> stacks() {
             return List.of();

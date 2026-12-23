@@ -19,7 +19,7 @@ public class ExactChunkPos extends ChunkPos implements iExactPos {
 
     public ExactChunkPos(Level level, ChunkPos pos) {
         super(pos.toLong());
-        _dim = level.dimension().location();
+        _dim = level == null ? ResourceLocation.withDefaultNamespace("overworld") : level.dimension().location();
         _level.with(level);
     }
 

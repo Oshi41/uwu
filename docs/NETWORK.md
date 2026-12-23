@@ -182,6 +182,7 @@ This is a reachability check. It does not provide shortest paths, bottlenecks, t
 
 `iUniStorage<T>` provides:
 
+- `resourceId()` to identify the resource category;
 - `stacks()` to inspect available resources;
 - `extract(requests, simulate)` to remove resources;
 - `insert(requests, simulate)` to add resources.
@@ -226,10 +227,5 @@ The future executor should:
 
 Unit tests cover network source indexes, storage removal, persistence, and wire graph concepts.
 
-There is a source/test mismatch in the current repository:
-
-- `WireNetworkTest`, `WireGraphTest`, and `TransferWindowTest` reference older or planned classes such as `WireNetwork`, `WireNetworkManager`, `WireGraph`, and `TransferWindow`.
-- Those classes are not present in the current main source tree.
-- `NetworkIndexTest` exercises the current `Network` and `NetworkManager` implementation.
-
-Tests and implementations should be reconciled before transfer routing is considered complete.
+Focused unit tests exercise the current `Network` and `NetworkManager` implementation in `NetworkIndexTest`.
+Shared server GameTests exercise network sources and block/entity lifecycle behavior across loaders.

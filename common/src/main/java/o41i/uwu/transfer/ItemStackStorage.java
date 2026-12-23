@@ -5,6 +5,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.resources.ResourceLocation;
+import o41i.uwu.UwuModCommon;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
@@ -24,6 +26,11 @@ public class ItemStackStorage implements iUniStorage<ItemStack> {
 
     public ItemStackStorage(ItemSlotAccess slots) {
         this.slots = slots;
+    }
+
+    @Override
+    public ResourceLocation resourceId() {
+        return UwuModCommon.rc("item");
     }
 
     @Nullable
