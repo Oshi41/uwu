@@ -10,6 +10,7 @@ import o41i.uwu.network.WireRoutes;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -45,8 +46,16 @@ public final class WireEntity extends BlockEntity {
             return view;
         }
         parts.clear();
+        List<WireConnector> connectors = WireConnector.attached(level, worldPosition, state);
         for (Direction face : faces) {
-            parts.add(WireShape.at(state, level, worldPosition, face));
+            var directions = new HashSet<Direction>();
+            for (WireConnector connector : connectors) {
+                if (connector.face() == face) directions.add(connector.direction());
+            }
+            parts.add(WireShape.at(state, level, worldPosition, face, directions));
+            for (WireConnector connector : connectors) {
+                if (connector.face() == face) parts.add(connector.shape());
+            }
         }
         lastSample = now;
         return view;

@@ -15,6 +15,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 
@@ -28,15 +29,22 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     // Bounded by six faces with four three-way ends each. No world references in the cache.
     private static final Map<Layout, WireShape> SHAPES = new ConcurrentHashMap<>();
 
-    private enum End { STOP, EDGE, WRAP }
+    private enum End { STOP, EDGE, CONNECTOR, WRAP }
 
     public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face) {
+        return at(state, level, pos, face, Set.of());
+    }
+
+    public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face,
+                               Set<Direction> connectorDirections) {
         Direction u = firstTangent(face);
         Direction v = u.getClockWise(face.getAxis());
         var cursor = new BlockPos.MutableBlockPos();
         Layout layout = new Layout(face,
-                end(state, level, pos, face, u, cursor), end(state, level, pos, face, u.getOpposite(), cursor),
-                end(state, level, pos, face, v, cursor), end(state, level, pos, face, v.getOpposite(), cursor));
+                end(state, level, pos, face, u, cursor, connectorDirections),
+                end(state, level, pos, face, u.getOpposite(), cursor, connectorDirections),
+                end(state, level, pos, face, v, cursor, connectorDirections),
+                end(state, level, pos, face, v.getOpposite(), cursor, connectorDirections));
         return SHAPES.computeIfAbsent(layout, Layout::build);
     }
 
@@ -45,8 +53,10 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     }
 
     private static End end(BlockState state, BlockGetter level, BlockPos pos, Direction face,
-                           Direction along, BlockPos.MutableBlockPos cursor) {
+                           Direction along, BlockPos.MutableBlockPos cursor,
+                           Set<Direction> connectorDirections) {
         if (MultifaceBlock.hasFace(state, along)) return End.EDGE;
+        if (connectorDirections.contains(along)) return End.CONNECTOR;
 
         BlockState adjacent = neighbor(level, cursor.setWithOffset(pos, along));
         if (connected(state, adjacent, face)) return End.EDGE;

@@ -26,10 +26,12 @@ import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.network.NetworkManager;
 import o41i.uwu.wire.WireBlock;
+import o41i.uwu.wire.WireConnector;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
 import java.util.HashSet;
+import java.util.Set;
 
 /** Shared server-side GameTest scenarios for all three loaders. */
 public final class WireChecks {
@@ -156,6 +158,19 @@ public final class WireChecks {
         var ringEntity = (WireEntity) level.getBlockEntity(ringOrigin);
         test.assertTrue(ringEntity.findConnectedNetworkPositions().equals(ring),
                 "Loop traversal missed wire positions or failed to terminate");
+
+        var terminalPos = pos.offset(-3, 0, 0);
+        var inventoryPos = terminalPos.north();
+        level.setBlockAndUpdate(terminalPos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(terminalPos, floor);
+        level.setBlockAndUpdate(inventoryPos, Blocks.CHEST.defaultBlockState());
+        var terminal = (WireEntity) level.getBlockEntity(terminalPos);
+        test.assertTrue(WireConnector.attached(level, terminalPos, level.getBlockState(terminalPos)).size() == 1
+                        && terminal.visibleParts().size() == 2,
+                "A connected inventory did not produce one visible wire connector");
+        test.assertTrue(WireShape.at(floor, level, terminalPos, Direction.DOWN, Set.of(Direction.NORTH))
+                        .body().bounds().minZ == 0,
+                "The cable did not extend to its inventory connector");
         test.succeed();
     }
 
