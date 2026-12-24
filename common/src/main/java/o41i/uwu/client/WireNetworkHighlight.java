@@ -1,13 +1,20 @@
 package o41i.uwu.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.api.network.iNetwork;
+import o41i.uwu.api.network.iNetworkManager;
+import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.item.WireProbeItem;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
@@ -16,18 +23,20 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
 public final class WireNetworkHighlight {
     private static final long REFRESH_INTERVAL_TICKS = 6;
-    private static final int COLOR_ITEM = 0xBB7CFF7C;
-    private static final int COLOR_FLUID = 0xBB5AB8FF;
-    private static final int COLOR_ENERGY = 0xBBFFB05A;
-    private static final int COLOR_REDSTONE = 0xBBFF6B6B;
+    private static final int COLOR_ITEM = 0xE67CFF7C;
+    private static final int COLOR_FLUID = 0xE65AB8FF;
+    private static final int COLOR_ENERGY = 0xE6FFB05A;
+    private static final int COLOR_REDSTONE = 0xE6FF6B6B;
 
     private static Level cachedLevel;
     private static BlockPos cachedTarget;
+    private static BlockPos cachedLookedAt;
     private static Set<BlockPos> highlightedPositions = Set.of();
     private static Map<BlockPos, List<WireShape>> cachedShapes = Map.of();
     private static long lastRefreshTick = Long.MIN_VALUE;
@@ -39,35 +48,49 @@ public final class WireNetworkHighlight {
     public static void update() {
         Minecraft minecraft = Minecraft.getInstance();
         Player player = minecraft.player;
-        Level level = minecraft.level;
+        ClientLevel level = minecraft.level;
         if (level == null || !isHoldingProbe(player)) {
             clear();
             return;
         }
 
         HitResult hit = minecraft.hitResult;
-        if (!(hit instanceof BlockHitResult blockHit) || hit.getType() != HitResult.Type.BLOCK) {
-            clear();
-            return;
-        }
-
-        BlockPos target = blockHit.getBlockPos();
+        BlockPos lookedAt = hit instanceof BlockHitResult blockHit && hit.getType() == HitResult.Type.BLOCK
+                ? blockHit.getBlockPos()
+                : null;
         long tick = level.getGameTime();
-        if (level == cachedLevel && target.equals(cachedTarget)
+        if (level == cachedLevel && Objects.equals(lookedAt, cachedLookedAt)
                 && tick - lastRefreshTick < REFRESH_INTERVAL_TICKS) {
             return;
         }
 
-        if (!(level.getBlockEntity(target) instanceof WireEntity wire)) {
-            clear();
+        long range = UwuModCommon.CONFIG.wireProbRange.get();
+        double rangeSquared = (double) range * range;
+        BlockPos target = null;
+        if (lookedAt != null && level.getBlockEntity(lookedAt) instanceof WireEntity
+                && player.distanceToSqr(lookedAt.getCenter()) <= rangeSquared) {
+            target = lookedAt;
+        }
+        if (target == null) target = findNearestWire(level, player, range, rangeSquared);
+        if (target == null) {
+            clearSelection();
+            cachedLevel = level;
+            cachedLookedAt = lookedAt == null ? null : lookedAt.immutable();
+            lastRefreshTick = tick;
             return;
         }
 
-        var network = new HashSet<>(wire.findConnectedNetworkPositions());
-        network.add(target);
-        Set<BlockPos> positions = Set.copyOf(network);
+        Set<BlockPos> positions = resolveNetworkPositions(level, target);
+        if (positions.isEmpty()) {
+            clearSelection();
+            cachedLevel = level;
+            cachedLookedAt = lookedAt == null ? null : lookedAt.immutable();
+            lastRefreshTick = tick;
+            return;
+        }
+
         Map<BlockPos, List<WireShape>> shapes = captureShapes(level, positions);
-        int color = getTypeColor(wire);
+        int color = getTypeColor(level, positions);
         if (level != cachedLevel || !positions.equals(highlightedPositions)
                 || !shapes.equals(cachedShapes) || color != highlightColor) {
             revision++;
@@ -75,10 +98,84 @@ public final class WireNetworkHighlight {
 
         cachedLevel = level;
         cachedTarget = target.immutable();
+        cachedLookedAt = lookedAt == null ? null : lookedAt.immutable();
         lastRefreshTick = tick;
         highlightedPositions = positions;
         cachedShapes = shapes;
         highlightColor = color;
+    }
+
+    private static BlockPos findNearestWire(ClientLevel level, Player player, long range, double rangeSquared) {
+        int minChunkX = Math.floorDiv((int) Math.floor(player.getX() - range), 16);
+        int maxChunkX = Math.floorDiv((int) Math.floor(player.getX() + range), 16);
+        int minChunkZ = Math.floorDiv((int) Math.floor(player.getZ() - range), 16);
+        int maxChunkZ = Math.floorDiv((int) Math.floor(player.getZ() + range), 16);
+        BlockPos nearest = null;
+        double nearestDistance = rangeSquared;
+
+        for (int chunkX = minChunkX; chunkX <= maxChunkX; chunkX++) {
+            for (int chunkZ = minChunkZ; chunkZ <= maxChunkZ; chunkZ++) {
+                var chunk = level.getChunkSource().getChunk(chunkX, chunkZ, ChunkStatus.FULL, false);
+                if (chunk == null) continue;
+                for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
+                    if (!(blockEntity instanceof WireEntity wire)) continue;
+                    double distance = player.distanceToSqr(wire.getBlockPos().getCenter());
+                    if (distance <= nearestDistance) {
+                        nearest = wire.getBlockPos().immutable();
+                        nearestDistance = distance;
+                    }
+                }
+            }
+        }
+        return nearest;
+    }
+
+    /**
+     * Resolves every wire position belonging to the network the targeted block is part of.
+     * The target does not have to be a wire itself: aiming at a chest/machine that is a
+     * node of a network must still highlight that network's wires.
+     */
+    private static Set<BlockPos> resolveNetworkPositions(Level level, BlockPos target) {
+        var positions = new HashSet<BlockPos>();
+
+        // 1. Direct hit on a wire block entity: collect its connected wire positions.
+        if (level.getBlockEntity(target) instanceof WireEntity wire) {
+            positions.addAll(wire.findConnectedNetworkPositions());
+            positions.add(target);
+            if (!positions.isEmpty()) return Set.copyOf(positions);
+        }
+
+        // 2. Ask the common network manager which network the target (or a neighbour) belongs to.
+        iNetworkManager manager = iNetworkManager.get(level);
+        if (manager != null) {
+            iNetwork network = manager.fromSource(new BlockSource(level, target)).findFirst().orElse(null);
+            if (network == null) {
+                for (Direction direction : Direction.values()) {
+                    network = manager.fromSource(
+                            new BlockSource(level, target.relative(direction))).findFirst().orElse(null);
+                    if (network != null) break;
+                }
+            }
+            if (network != null) {
+                for (var source : network) {
+                    if (source instanceof BlockSource block) {
+                        BlockPos pos = block.get();
+                        if (level.getBlockEntity(pos) instanceof WireEntity) positions.add(pos);
+                    }
+                }
+                if (!positions.isEmpty()) return Set.copyOf(positions);
+            }
+        }
+
+        // 3. Fallback: scan the six neighbours for wire block entities and expand each one.
+        for (Direction direction : Direction.values()) {
+            BlockPos neighbour = target.relative(direction);
+            if (level.getBlockEntity(neighbour) instanceof WireEntity wire) {
+                positions.addAll(wire.findConnectedNetworkPositions());
+                positions.add(neighbour);
+            }
+        }
+        return Set.copyOf(positions);
     }
 
     public static boolean isHighlighted(BlockPos pos) {
@@ -107,11 +204,15 @@ public final class WireNetworkHighlight {
                         || stack.getItem() instanceof WireProbeItem);
     }
 
-    private static int getTypeColor(WireEntity wire) {
-        String path = BuiltInRegistries.BLOCK.getKey(wire.getBlockState().getBlock()).getPath();
-        if (path.contains("fluid")) return COLOR_FLUID;
-        if (path.contains("energy")) return COLOR_ENERGY;
-        if (path.contains("redstone")) return COLOR_REDSTONE;
+    private static int getTypeColor(Level level, Set<BlockPos> positions) {
+        for (BlockPos pos : positions) {
+            if (!(level.getBlockEntity(pos) instanceof WireEntity wire)) continue;
+            String path = BuiltInRegistries.BLOCK.getKey(wire.getBlockState().getBlock()).getPath();
+            if (path.contains("fluid")) return COLOR_FLUID;
+            if (path.contains("energy")) return COLOR_ENERGY;
+            if (path.contains("redstone")) return COLOR_REDSTONE;
+            return COLOR_ITEM;
+        }
         return COLOR_ITEM;
     }
 
@@ -125,13 +226,18 @@ public final class WireNetworkHighlight {
         return Map.copyOf(shapes);
     }
 
-    private static void clear() {
-        if (cachedLevel != null || !highlightedPositions.isEmpty()) revision++;
-        cachedLevel = null;
+    private static void clearSelection() {
+        if (cachedTarget != null || !highlightedPositions.isEmpty()) revision++;
         cachedTarget = null;
         highlightedPositions = Set.of();
         cachedShapes = Map.of();
-        lastRefreshTick = Long.MIN_VALUE;
         highlightColor = COLOR_ITEM;
+    }
+
+    private static void clear() {
+        clearSelection();
+        cachedLevel = null;
+        cachedLookedAt = null;
+        lastRefreshTick = Long.MIN_VALUE;
     }
 }

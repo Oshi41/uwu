@@ -34,7 +34,7 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     private static final int NORMAL_COLOR = 0xFFFFFFFF;
     private static final RenderType XRAY_LINES = new RenderType(
             "uwu:wire_network_xray",
-            DefaultVertexFormat.POSITION_COLOR,
+            DefaultVertexFormat.POSITION_COLOR_NORMAL,
             VertexFormat.Mode.LINES,
             256,
             false,
@@ -44,8 +44,8 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
                 RenderSystem.defaultBlendFunc();
                 RenderSystem.disableDepthTest();
                 RenderSystem.depthMask(false);
-                RenderSystem.lineWidth(1.0F);
-                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+                RenderSystem.lineWidth(2.0F);
+                RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
             },
             () -> {
                 RenderSystem.depthMask(true);
@@ -83,11 +83,21 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
             for (Line line : outlineMesh) {
                 line.draw(pose.last(), outlineVertices, outlineColor, wire.getBlockPos());
             }
-            if (buffers instanceof MultiBufferSource.BufferSource source) {
-                source.endBatch(RenderType.entitySolid(TEXTURE));
-                source.endBatch(XRAY_LINES);
-            }
         }
+    }
+
+    @Override
+    public boolean shouldRenderOffScreen(WireEntity blockEntity) {
+        return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRenderOffScreen(blockEntity);
+    }
+
+    @Override
+    public boolean shouldRender(WireEntity blockEntity, Vec3 cameraPos) {
+        return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRender(blockEntity, cameraPos);
+    }
+
+    private static boolean isOutlineAnchor(WireEntity wire) {
+        return wire.getBlockPos().equals(WireNetworkHighlight.target());
     }
 
     // ========== baking (unchanged) ==========
@@ -191,10 +201,12 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         void draw(PoseStack.Pose pose, VertexConsumer buffer, int color, BlockPos origin) {
             buffer.addVertex(pose, (float) (x1 - origin.getX()), (float) (y1 - origin.getY()),
                             (float) (z1 - origin.getZ()))
-                    .setColor(color);
+                    .setColor(color)
+                    .setNormal(pose, 0, 1, 0);
             buffer.addVertex(pose, (float) (x2 - origin.getX()), (float) (y2 - origin.getY()),
                             (float) (z2 - origin.getZ()))
-                    .setColor(color);
+                    .setColor(color)
+                    .setNormal(pose, 0, 1, 0);
         }
     }
 }
