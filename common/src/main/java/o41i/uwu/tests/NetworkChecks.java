@@ -66,10 +66,14 @@ public final class NetworkChecks {
         var network = manager.create(pos);
         var first = new Probe();
         var second = new Probe();
+        var remoteSource = new BlockSource(level, pos.offset(16, 0, 0));
+        var remoteStorage = new Probe();
+        var remoteChunk = remoteSource.asChunkSource();
 
         network.onAdd(chunk, null);
         network.onAdd(source, first);
         network.onAdd(destination, second);
+        network.onAdd(remoteSource, remoteStorage);
         var itemEndpoint = new ItemStackSource(new ItemStack(Items.DIAMOND, 1));
         network.onAdd(itemEndpoint, null);
         test.assertTrue(network.storages(itemEndpoint).findAny().isPresent(),
@@ -130,6 +134,12 @@ public final class NetworkChecks {
         network.onUnload(chunk);
         test.assertTrue(network.storages(source).findAny().isEmpty(),
                 "Unloading the chunk retained a live storage");
+        test.assertTrue(manager.fromSource(chunk).anyMatch(value -> value == network)
+                        && manager.fromSource(source).anyMatch(value -> value == network),
+                "Unloading the chunk removed its persistent network sources");
+        test.assertTrue(network.storages(remoteSource).anyMatch(storage -> storage == remoteStorage)
+                        && manager.fromSource(remoteChunk).anyMatch(value -> value == network),
+                "Unloading one chunk cleared storage handles from another chunk");
         network.onLoad(chunk);
         test.assertTrue(network.storages(source).count() == 1,
                 "Loading the chunk did not rediscover its inventory");

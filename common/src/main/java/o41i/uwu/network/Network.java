@@ -241,7 +241,9 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onUnload(ChunkSource chunk) {
-        for (var source : sourcesByChunk.get(chunk)) releaseStorage(source, perSource.get(source));
+        // Keep topology and chunk indexing; only active storage handles are chunk-scoped.
+        for (var source : sourcesByChunk.get(chunk))
+            releaseStorage(source, perSource.get(source));
     }
 
     @Override
