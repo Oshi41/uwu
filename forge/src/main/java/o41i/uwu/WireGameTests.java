@@ -19,6 +19,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = "uwu:wire_test")
+    public void networkMerge(GameTestHelper helper) {
+        NetworkChecks.merge(helper);
+    }
+
+    @GameTest(template = "uwu:wire_test")
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

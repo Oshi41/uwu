@@ -119,12 +119,11 @@ Queries are available through `iNetworkManager.fromSource(source)` and return sn
 
 The `ServerLevelMixin` intercepts `onBlockStateChange` and asks the level manager to route the change to `iNetwork.onBlockChanged` for each indexed network.
 
-When a wire block is created:
+When a wire is placed or its faces change, the manager checks the position and the wire faces directly connected to it in available chunks. It chooses the oldest network by creation tick. Among networks created on the same tick, the one with the most registered nodes wins. The packed creation chunk breaks further ties.
 
-1. Existing membership for the block position is checked.
-2. The manager prefers a network on an adjacent wire, then one on an adjacent block entity. It checks only available chunks.
-3. A new network is created when no adjacent network exists.
-4. Inventory storage is discovered at adjacent block entities.
+The survivor keeps its key and absorbs the other networks' nodes and live storage handles. The manager removes the absorbed networks from its indexes, so only the survivor is saved. Indirect chunk references do not count toward network size.
+
+If there is no connected wire network, the manager can reuse a network on an adjacent block entity or create a new network. It then discovers adjacent inventory storage.
 
 When an inventory block is created, the manager looks for an adjacent wire network and registers the inventory source.
 
@@ -142,7 +141,7 @@ The WireRoutes implementation has no explicit chunk-availability loading mechani
 
 The network API exposes storage by source. It does not expose routes.
 
-`WireRoutes` is a separate routing primitive. It is implemented but is not called by the current `Network` or `NetworkManager` implementation.
+`NetworkManager` uses the immediate neighbours from `WireRoutes` to check a wire placement without walking the entire component.
 
 `WireRoutes` performs a breadth-first search for a connected component of wire faces.
 

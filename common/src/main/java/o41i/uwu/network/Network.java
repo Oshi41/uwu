@@ -65,6 +65,24 @@ public abstract class Network implements iNetwork {
         return perSource.containsKey(source) || sourcesByChunk.containsKey(source);
     }
 
+    int size() {
+        return perSource.size();
+    }
+
+    void absorb(Network other) {
+        for (var source : List.copyOf(other.perSource.keySet())) {
+            var target = register(source);
+            for (var handle : other.perSource.get(source).handles) {
+                // Shared inventories can have a different adapter for the same resource in each network.
+                if (!handle.supplied() && target.handles.stream().anyMatch(existing ->
+                        !existing.supplied() && existing.storage().resourceId().equals(handle.storage().resourceId())))
+                    continue;
+                if (target.add(handle.storage(), handle.supplied())) afterAdd(source, handle.storage());
+            }
+            other.onRemoved(source, null);
+        }
+    }
+
     @Override
     public NetworkKey id() {
         return id;
@@ -95,6 +113,10 @@ public abstract class Network implements iNetwork {
             perSource.put(source, node);
             afterAdd(source);
             if (source instanceof BlockSource block) attach(source, node, block.asChunkSource());
+        }
+        if (source instanceof EntitySource<?> entity && entity.get() != null) {
+            var chunk = new ChunkSource(entity.get().level(), entity.get().chunkPosition());
+            if (!chunk.equals(node.chunk)) attach(source, node, chunk);
         }
         return node;
     }

@@ -44,8 +44,7 @@ final class WireRoutes {
         return cells.computeIfAbsent(pos, read);
     }
 
-    private void visit(BlockPos pos, Direction face) {
-        var track = new Track(pos, face);
+    private void visit(Track track) {
         if (visited.add(track)) queue.add(track);
     }
 
@@ -55,13 +54,17 @@ final class WireRoutes {
 
     /** Placement and routing must agree about exactly which faces touch. */
     void walk(Track start, Consumer<Track> accept) {
-        visit(start.pos(), start.face());
+        visit(start);
         while (!queue.isEmpty()) {
             var track = queue.remove();
             accept.accept(track);
-            for (var side : DIRECTIONS) {
-                if (side.getAxis() != track.face().getAxis()) follow(track, side);
-            }
+            neighbours(track, this::visit);
+        }
+    }
+
+    void neighbours(Track track, Consumer<Track> accept) {
+        for (var side : DIRECTIONS) {
+            if (side.getAxis() != track.face().getAxis()) follow(track, side, accept);
         }
     }
 
@@ -91,20 +94,21 @@ final class WireRoutes {
     }
 
     /** Follow one edge using the same corner and obstruction rules as WireShape. */
-    private void follow(Track track, Direction along) {
+    private void follow(Track track, Direction along, Consumer<Track> accept) {
         // An inside corner turns onto a perpendicular face within the same block.
         if (cell(track.pos()).faces().contains(along)) {
-            visit(track.pos(), along);
+            accept.accept(new Track(track.pos(), along));
             return;
         }
         var next = track.pos().relative(along);
         var adjacent = cell(next);
         if (adjacent.faces().contains(track.face())) {
-            visit(next, track.face());
+            accept.accept(new Track(next, track.face()));
         } else if (adjacent.air()) {
             // An outside corner crosses open space to the next face on the same support.
             var around = next.relative(track.face());
-            if (cell(around).faces().contains(along.getOpposite())) visit(around, along.getOpposite());
+            if (cell(around).faces().contains(along.getOpposite()))
+                accept.accept(new Track(around, along.getOpposite()));
         }
     }
 }

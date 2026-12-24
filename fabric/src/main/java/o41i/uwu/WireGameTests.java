@@ -18,6 +18,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void networkMerge(GameTestHelper helper) {
+        NetworkChecks.merge(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

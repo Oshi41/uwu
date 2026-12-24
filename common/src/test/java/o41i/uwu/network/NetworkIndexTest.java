@@ -1,6 +1,7 @@
 package o41i.uwu.network;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.Bootstrap;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.BeforeAll;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -45,6 +47,48 @@ class NetworkIndexTest {
                 ResourceLocation.fromNamespaceAndPath("uwu", "item");
         private static final ResourceLocation FLUID =
                 ResourceLocation.fromNamespaceAndPath("uwu", "fluid");
+    }
+
+    @Test
+    void oldestNetworkAbsorbsLargerNetworksAndPersistsOnlyTheSurvivor() {
+        var younger = manager.create(new NetworkKey(new ChunkPos(2, 0), 43));
+        var shared = new BlockSource(null, BlockPos.ZERO);
+        var remote = new BlockSource(null, new BlockPos(32, 0, 0));
+        var second = new Storage();
+        network.onAdd(shared, storage);
+        younger.onAdd(shared, storage);
+        younger.onAdd(shared, second);
+        younger.onAdd(remote, null);
+        younger.onAdd(remote.asChunkSource(), null);
+        manager.setDirty(false);
+
+        assertSame(network, manager.merge(Set.of(younger, network)));
+        assertTrue(manager.isDirty());
+        assertFalse(younger.iterator().hasNext());
+        assertEquals(Set.of(storage, second), Set.copyOf(network.storages(shared).toList()));
+        assertEquals(List.of(network), manager.fromSource(shared).toList());
+        assertEquals(List.of(network), manager.fromSource(remote).toList());
+        assertEquals(List.of(network), manager.fromSource(remote.asChunkSource()).toList());
+
+        manager.loadAdditional(manager.save(new CompoundTag(), null), null);
+        var restored = manager.fromSource(shared).findFirst().orElseThrow();
+        assertEquals(network.id(), restored.id());
+        assertEquals(List.of(restored), manager.fromSource(remote).toList());
+        restored.onRemoved(remote, null);
+        assertEquals(List.of(restored), manager.fromSource(remote.asChunkSource()).toList());
+    }
+
+    @Test
+    void largestNetworkWinsWhenCreationTicksMatch() {
+        var larger = manager.create(new NetworkKey(new ChunkPos(0, 0), network.id().ticks()));
+        var first = new BlockSource(null, BlockPos.ZERO);
+        network.onAdd(first, storage);
+        larger.onAdd(first.move(Direction.EAST), null);
+        larger.onAdd(first.move(Direction.WEST), null);
+
+        assertSame(larger, manager.merge(Set.of(network, larger)));
+        assertEquals(List.of(larger), manager.fromSource(first).toList());
+        assertEquals(List.of(storage), larger.storages(first).toList());
     }
 
     @Test

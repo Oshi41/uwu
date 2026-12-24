@@ -149,6 +149,40 @@ public final class NetworkChecks {
         test.succeed();
     }
 
+    public static void merge(GameTestHelper test) {
+        var level = test.getLevel();
+        var manager = NetworkManager.create(level);
+        var center = test.absolutePos(new BlockPos(2, 2, 2));
+        var wire = UwuModCommon.WireBlock.get().defaultBlockState();
+        var floor = wire.setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
+        var arms = List.of(center.west(), center.north(), center.east(), center.east(2));
+        for (var pos : arms) {
+            level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+            level.setBlockAndUpdate(pos, floor);
+        }
+        var east = manager.fromSource(new BlockSource(level, center.east())).findFirst().orElseThrow();
+        var west = manager.fromSource(new BlockSource(level, center.west())).findFirst().orElseThrow();
+        var north = manager.fromSource(new BlockSource(level, center.north())).findFirst().orElseThrow();
+        test.assertTrue(east != west && east != north && west != north, "Runs joined before the bridge was placed");
+
+        var ceiling = new BlockSource(level, center.south());
+        level.setBlockAndUpdate(center.south().above(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(center.south(), wire.setValue(MultifaceBlock.getFaceProperty(Direction.UP), true));
+        level.setBlockAndUpdate(center.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(center, floor);
+
+        test.assertTrue(manager.fromSource(new BlockSource(level, center)).toList().equals(List.of(east)),
+                "The bridge did not join the largest same-tick network");
+        for (var pos : arms) {
+            test.assertTrue(manager.fromSource(new BlockSource(level, pos)).toList().equals(List.of(east)),
+                    "A connected arm retained another network");
+        }
+        test.assertTrue(!west.iterator().hasNext() && !north.iterator().hasNext(), "Absorbed networks retained nodes");
+        test.assertTrue(manager.fromSource(ceiling).noneMatch(network -> network == east),
+                "The bridge joined a disconnected ceiling wire");
+        test.succeed();
+    }
+
     public static void lifecycle(GameTestHelper test) {
         var level = test.getLevel();
         var manager = NetworkManager.create(level);

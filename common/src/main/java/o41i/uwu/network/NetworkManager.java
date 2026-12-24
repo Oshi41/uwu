@@ -13,6 +13,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.saveddata.SavedData;
 import o41i.uwu.UwuModCommon;
@@ -24,7 +25,9 @@ import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.HashSet;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -34,7 +37,12 @@ import java.util.stream.Stream;
  */
 public final class NetworkManager extends SavedData implements iNetworkManager {
     final ServerLevel level;
-    private final SetMultimap<iSource<?>, iNetwork> networksBySource = HashMultimap.create();
+    private static final Comparator<Network> SURVIVOR_PRIORITY = Comparator
+            .comparingLong((Network network) -> network.id().ticks())
+            .thenComparing(Comparator.comparingInt(Network::size).reversed())
+            .thenComparingLong(network -> network.id().position().toLong());
+
+    private final SetMultimap<iSource<?>, Network> networksBySource = HashMultimap.create();
 
     public static NetworkManager create(ServerLevel level) {
         var factory = new Factory<>(() -> new NetworkManager(level),
@@ -58,7 +66,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     @Override
     public Stream<iNetwork> fromSource(iSource<?> source) {
         // Event callbacks may unregister the very source being dispatched.
-        return List.copyOf(networksBySource.get(source)).stream();
+        return List.<iNetwork>copyOf(networksBySource.get(source)).stream();
     }
 
     @Override
@@ -95,13 +103,13 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
         var source = new BlockSource(level, pos);
-        boolean wire = Network.isWire(after);
-        if (!wire && !after.hasBlockEntity() && !networksBySource.containsKey(source)) return;
-        var affected = new HashSet<>(networksBySource.get(source));
-        if (wire && affected.isEmpty()) {
-            var adjacent = adjacentNetwork(pos);
-            affected.add(adjacent == null ? create(pos) : adjacent);
-        } else if (!wire && after.hasBlockEntity() && before.getBlock() != after.getBlock()) {
+        if (Network.isWire(after)) {
+            wireNetwork(pos, source, after).onBlockChanged(source, before, after);
+            return;
+        }
+        if (!after.hasBlockEntity() && !networksBySource.containsKey(source)) return;
+        var affected = new LinkedHashSet<>(networksBySource.get(source));
+        if (after.hasBlockEntity() && before.getBlock() != after.getBlock()) {
             for (var direction : Direction.values()) {
                 var neighbour = pos.relative(direction);
                 var state = loadedState(neighbour);
@@ -112,19 +120,43 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         for (var network : affected) network.onBlockChanged(source, before, after);
     }
 
-    @Nullable
-    private iNetwork adjacentNetwork(BlockPos pos) {
-        iNetwork endpoint = null;
+    private iNetwork wireNetwork(BlockPos pos, BlockSource source, BlockState state) {
+        var connected = new LinkedHashSet<>(networksBySource.get(source));
+        var routes = new WireRoutes(this::wireCell);
+        for (var face : MultifaceBlock.availableFaces(state)) {
+            routes.neighbours(new WireRoutes.Track(pos, face), neighbour ->
+                    connected.addAll(networksBySource.get(new BlockSource(level, neighbour.pos()))));
+        }
+        if (!connected.isEmpty()) return merge(connected);
+
+        // An inventory can seed a new run, but cannot bridge separate wire runs.
+        Network endpoint = null;
         for (var direction : Direction.values()) {
             var neighbour = pos.relative(direction);
             var networks = networksBySource.get(new BlockSource(level, neighbour));
             if (networks.isEmpty()) continue;
-            var state = loadedState(neighbour);
-            if (state == null) continue;
-            if (Network.isWire(state)) return networks.iterator().next();
-            if (state.hasBlockEntity()) endpoint = networks.iterator().next();
+            var adjacent = loadedState(neighbour);
+            if (adjacent == null || Network.isWire(adjacent) || !adjacent.hasBlockEntity()) continue;
+            var candidate = Collections.min(networks, SURVIVOR_PRIORITY);
+            if (endpoint == null || SURVIVOR_PRIORITY.compare(candidate, endpoint) < 0) endpoint = candidate;
         }
-        return endpoint;
+        return endpoint == null ? create(pos) : endpoint;
+    }
+
+    private WireRoutes.Cell wireCell(BlockPos pos) {
+        var state = loadedState(pos);
+        if (state == null) return WireRoutes.Cell.CLOSED;
+        if (state.isAir()) return WireRoutes.Cell.AIR;
+        return Network.isWire(state) ? new WireRoutes.Cell(false, MultifaceBlock.availableFaces(state))
+                : WireRoutes.Cell.CLOSED;
+    }
+
+    Network merge(Set<Network> connected) {
+        var survivor = Collections.min(connected, SURVIVOR_PRIORITY);
+        for (var network : connected) {
+            if (network != survivor) survivor.absorb(network);
+        }
+        return survivor;
     }
 
     @Override
