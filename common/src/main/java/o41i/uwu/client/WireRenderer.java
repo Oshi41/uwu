@@ -15,6 +15,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.wire.WireEntity;
@@ -129,14 +130,22 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         var level = target.getLevel();
         if (level == null) return List.of();
         for (BlockPos pos : positions) {
-            if (!(level.getBlockEntity(pos) instanceof WireEntity wire)) continue;
-            for (WireShape part : wire.visibleParts()) {
-                part.body().forAllEdges((x1, y1, z1, x2, y2, z2) ->
-                        lines.add(Line.of(pos.getX() + x1, pos.getY() + y1, pos.getZ() + z1,
-                                pos.getX() + x2, pos.getY() + y2, pos.getZ() + z2)));
+            if (level.getBlockEntity(pos) instanceof WireEntity wire) {
+                for (WireShape part : wire.visibleParts()) {
+                    addShapeEdges(lines, part.body(), pos);
+                }
+            } else {
+                VoxelShape shape = level.getBlockState(pos).getShape(level, pos, CollisionContext.empty());
+                addShapeEdges(lines, shape, pos);
             }
         }
         return List.copyOf(lines);
+    }
+
+    private static void addShapeEdges(Set<Line> lines, VoxelShape shape, BlockPos pos) {
+        shape.forAllEdges((x1, y1, z1, x2, y2, z2) ->
+                lines.add(Line.of(pos.getX() + x1, pos.getY() + y1, pos.getZ() + z1,
+                        pos.getX() + x2, pos.getY() + y2, pos.getZ() + z2)));
     }
 
     private static double radius(AABB box, Direction axis) {

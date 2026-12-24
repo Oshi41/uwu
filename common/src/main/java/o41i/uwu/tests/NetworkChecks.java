@@ -25,9 +25,11 @@ import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.ItemStackSource;
 import o41i.uwu.api.transfer.iTransferResult;
 import o41i.uwu.network.NetworkManager;
+import o41i.uwu.network.WireRoutes;
 import o41i.uwu.wire.WireBlock;
 
 import java.util.List;
+import java.util.Set;
 
 public final class NetworkChecks {
     private NetworkChecks() {}
@@ -105,6 +107,12 @@ public final class NetworkChecks {
         var neighbourInventory = new BlockSource(level, neighbourInventoryPos);
         test.assertTrue(manager.fromSource(neighbourInventory).anyMatch(value -> value == network),
                 "An inventory placed on an existing wire face must join its network");
+        var wireContacts = WireRoutes.contactPositions(level, Set.of(wirePos), wire);
+        test.assertTrue(wireContacts.contains(adjacentInventoryPos)
+                        && wireContacts.contains(neighbourInventoryPos)
+                        && UwuModCommon.wireStorages(adjacentInventory).findAny().isPresent()
+                        && UwuModCommon.wireStorages(neighbourInventory).findAny().isPresent(),
+                "Connected inventories were not available as wire outline endpoints");
 
         network.onRemoved(source, first);
         test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),

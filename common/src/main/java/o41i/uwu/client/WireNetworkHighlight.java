@@ -8,14 +8,17 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.item.WireProbeItem;
+import o41i.uwu.network.WireRoutes;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
@@ -39,6 +42,7 @@ public final class WireNetworkHighlight {
     private static BlockPos cachedLookedAt;
     private static Set<BlockPos> highlightedPositions = Set.of();
     private static Map<BlockPos, List<WireShape>> cachedShapes = Map.of();
+    private static Map<BlockPos, List<AABB>> cachedStorageShapes = Map.of();
     private static long lastRefreshTick = Long.MIN_VALUE;
     private static int highlightColor = COLOR_ITEM;
     private static long revision;
@@ -80,8 +84,8 @@ public final class WireNetworkHighlight {
             return;
         }
 
-        Set<BlockPos> positions = resolveNetworkPositions(level, target);
-        if (positions.isEmpty()) {
+        Set<BlockPos> wirePositions = resolveNetworkPositions(level, target);
+        if (wirePositions.isEmpty()) {
             clearSelection();
             cachedLevel = level;
             cachedLookedAt = lookedAt == null ? null : lookedAt.immutable();
@@ -89,10 +93,13 @@ public final class WireNetworkHighlight {
             return;
         }
 
+        Set<BlockPos> positions = includeConnectedStorages(level, target, wirePositions);
         Map<BlockPos, List<WireShape>> shapes = captureShapes(level, positions);
+        Map<BlockPos, List<AABB>> storageShapes = captureStorageShapes(level, positions);
         int color = getTypeColor(level, positions);
         if (level != cachedLevel || !positions.equals(highlightedPositions)
-                || !shapes.equals(cachedShapes) || color != highlightColor) {
+                || !shapes.equals(cachedShapes) || !storageShapes.equals(cachedStorageShapes)
+                || color != highlightColor) {
             revision++;
         }
 
@@ -102,6 +109,7 @@ public final class WireNetworkHighlight {
         lastRefreshTick = tick;
         highlightedPositions = positions;
         cachedShapes = shapes;
+        cachedStorageShapes = storageShapes;
         highlightColor = color;
     }
 
@@ -178,6 +186,22 @@ public final class WireNetworkHighlight {
         return Set.copyOf(positions);
     }
 
+    private static Set<BlockPos> includeConnectedStorages(Level level, BlockPos target,
+                                                           Set<BlockPos> wirePositions) {
+        var highlighted = new HashSet<>(wirePositions);
+        if (!(level.getBlockEntity(target) instanceof WireEntity wire)) return Set.copyOf(highlighted);
+
+        for (BlockPos contact : WireRoutes.contactPositions(
+                level, wirePositions, wire.getBlockState().getBlock())) {
+            BlockEntity endpoint = level.getBlockEntity(contact);
+            if (endpoint != null && !(endpoint instanceof WireEntity)
+                    && UwuModCommon.wireStorages(new BlockSource(level, contact)).findAny().isPresent()) {
+                highlighted.add(contact.immutable());
+            }
+        }
+        return Set.copyOf(highlighted);
+    }
+
     public static boolean isHighlighted(BlockPos pos) {
         return highlightedPositions.contains(pos);
     }
@@ -226,11 +250,23 @@ public final class WireNetworkHighlight {
         return Map.copyOf(shapes);
     }
 
+    private static Map<BlockPos, List<AABB>> captureStorageShapes(Level level, Set<BlockPos> positions) {
+        var shapes = new HashMap<BlockPos, List<AABB>>();
+        for (BlockPos pos : positions) {
+            BlockEntity entity = level.getBlockEntity(pos);
+            if (entity == null || entity instanceof WireEntity) continue;
+            var shape = level.getBlockState(pos).getShape(level, pos, CollisionContext.empty());
+            if (!shape.isEmpty()) shapes.put(pos, List.copyOf(shape.toAabbs()));
+        }
+        return Map.copyOf(shapes);
+    }
+
     private static void clearSelection() {
         if (cachedTarget != null || !highlightedPositions.isEmpty()) revision++;
         cachedTarget = null;
         highlightedPositions = Set.of();
         cachedShapes = Map.of();
+        cachedStorageShapes = Map.of();
         highlightColor = COLOR_ITEM;
     }
 

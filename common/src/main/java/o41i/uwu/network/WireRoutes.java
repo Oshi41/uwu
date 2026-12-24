@@ -63,6 +63,18 @@ public final class WireRoutes {
         return Set.copyOf(positions);
     }
 
+    public static Set<BlockPos> contactPositions(Level level, Set<BlockPos> network, Block wireBlock) {
+        var contacts = new HashSet<BlockPos>();
+        for (BlockPos pos : network) {
+            if (!level.hasChunkAt(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if (state.getBlock() != wireBlock) continue;
+            for (Direction face : MultifaceBlock.availableFaces(state))
+                new Track(pos, face).contacts(contacts::add);
+        }
+        return Set.copyOf(contacts);
+    }
+
     private Cell cell(BlockPos pos) {
         return cells.computeIfAbsent(pos, read);
     }
