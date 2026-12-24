@@ -24,6 +24,7 @@ import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.*;
+import o41i.uwu.wire.WireBlock;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -204,7 +205,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         requireServerThread();
         if (level != this.level) return;
 
-        if (state.is(UwuModCommon.WireBlocks)) {
+        if (isWire(state)) {
             var source = new BlockSource(level, pos);
             var network = fromSource(source).findFirst().orElseGet(() -> adjacentNetwork(level, pos, state));
             if (network == null) network = createNew(new ChunkPos(pos));
@@ -212,9 +213,11 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
             for (var direction : Direction.values()) {
                 var adjacent = pos.relative(direction);
-                if (MultifaceBlock.hasFace(state, direction)) {
-                    var adjacentState = level.getBlockState(adjacent);
-                    registerInventory(network, adjacent, adjacentState, level.getBlockEntity(adjacent));
+                var adjacentState = level.getBlockState(adjacent);
+                var adjacentEntity = level.getBlockEntity(adjacent);
+                if (MultifaceBlock.hasFace(state, direction)
+                        || isInventory(adjacentState, adjacentEntity)) {
+                    registerInventory(network, adjacent, adjacentState, adjacentEntity);
                 }
             }
             return;
@@ -232,7 +235,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         requireServerThread();
         if (level != this.level) return;
 
-        if (oldState.is(UwuModCommon.WireBlocks) && newState.is(UwuModCommon.WireBlocks)) {
+        if (isWire(oldState) && isWire(newState)) {
             for (var direction : Direction.values()) {
                 if (MultifaceBlock.hasFace(oldState, direction)
                         && !MultifaceBlock.hasFace(newState, direction)) {
@@ -257,22 +260,24 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     private iNetwork adjacentNetwork(Level level, BlockPos pos, BlockState state) {
-        boolean wire = state.is(UwuModCommon.WireBlocks);
+        boolean wire = isWire(state);
         for (var direction : Direction.values()) {
             var adjacent = pos.relative(direction);
             var adjacentState = level.getBlockState(adjacent);
-            boolean touchesNetwork = wire
-                    ? adjacentState.is(UwuModCommon.WireBlocks)
-                            ? wiresConnect(state, adjacentState, direction)
-                            : MultifaceBlock.hasFace(state, direction)
-                    : adjacentState.is(UwuModCommon.WireBlocks)
-                            && MultifaceBlock.hasFace(adjacentState, direction.getOpposite());
+            boolean touchesNetwork;
+            if (wire) {
+                touchesNetwork = isWire(adjacentState)
+                        ? wiresConnect(state, adjacentState, direction)
+                        : isInventory(adjacentState, level.getBlockEntity(adjacent));
+            } else {
+                touchesNetwork = isWire(adjacentState);
+            }
             if (!touchesNetwork) continue;
 
             var network = fromSource(new BlockSource(level, adjacent)).findFirst().orElse(null);
             if (network != null) return network;
 
-            if (adjacentState.is(UwuModCommon.WireBlocks)) {
+            if (isWire(adjacentState)) {
                 network = fromSource(new ChunkSource(level, adjacent)).findFirst().orElse(null);
                 if (network != null) return network;
             }
@@ -287,6 +292,10 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
                     && MultifaceBlock.hasFace(adjacent, face)) return true;
         }
         return false;
+    }
+
+    private boolean isWire(BlockState state) {
+        return state.getBlock() instanceof WireBlock || state.is(UwuModCommon.WireBlocks);
     }
 
     private void registerInventory(iNetwork network, BlockPos pos, BlockState state, BlockEntity entity) {
@@ -317,7 +326,10 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     public void onNeighbourUpdated(Level level, BlockPos pos, BlockState state,
                                    Block neighbourBlock, BlockPos neighbourPos, boolean movedByPiston) {
         requireServerThread();
-        // Connectivity changes do not alter source-to-network registrations.
+        if (level != this.level) return;
+
+        onBlockCreated(level, pos, state);
+        onBlockCreated(level, neighbourPos, level.getBlockState(neighbourPos));
     }
 
     @Override

@@ -58,21 +58,6 @@ public abstract class ConfigContainer implements iSaved {
         });
     }
 
-    @SuppressWarnings("unchecked")
-    private static <T extends Number> T parseNumber(T defaultValue, String value) {
-        String text = value.trim();
-        if (defaultValue instanceof Byte) return (T) Byte.valueOf(text);
-        if (defaultValue instanceof Short) return (T) Short.valueOf(text);
-        if (defaultValue instanceof Integer) return (T) Integer.valueOf(text);
-        if (defaultValue instanceof Long) return (T) Long.valueOf(text);
-        if (defaultValue instanceof Float) return (T) Float.valueOf(text);
-        if (defaultValue instanceof Double) return (T) Double.valueOf(text);
-        if (defaultValue instanceof BigInteger) return (T) new BigInteger(text);
-        if (defaultValue instanceof BigDecimal) return (T) new BigDecimal(text);
-        throw new IllegalArgumentException(
-                "Unsupported numeric config type: " + defaultValue.getClass().getName());
-    }
-
     //#endregion
 
     protected void forEach(Consumer<iNamed> fn) {
@@ -108,7 +93,7 @@ public abstract class ConfigContainer implements iSaved {
 
     //#endregion
 
-    public class ConfigSection extends ConfigContainer implements iNamed {
+    public static class ConfigSection extends ConfigContainer implements iNamed {
         private final Component description;
         private final ConfigKey key;
 

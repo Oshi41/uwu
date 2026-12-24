@@ -22,7 +22,7 @@ public final class WireProbeItem extends Item {
         Level level = context.getLevel();
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (context.getPlayer() == null) return InteractionResult.PASS;
-        if (!context.getItemInHand().is(UwuModCommon.NetworkSetupItems)) {
+        if (!context.getItemInHand().is(UwuModCommon.NetworkSetupItems) && !context.getItemInHand().is(this)) {
             return InteractionResult.PASS;
         }
 

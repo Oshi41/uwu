@@ -2,7 +2,6 @@ package o41i.uwu.api.config;
 
 import net.minecraft.server.dedicated.Settings;
 import o41i.uwu.UwuModCommon;
-import o41i.uwu.api.data.RefHolder;
 
 import java.io.Writer;
 import java.nio.file.Files;

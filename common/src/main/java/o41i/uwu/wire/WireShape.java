@@ -12,9 +12,11 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import o41i.uwu.UwuModCommon;
 
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Stream;
 
 /** One surface track. All lengths are in block units. */
 public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
@@ -67,9 +69,10 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     }
 
     private static boolean connected(BlockState state, BlockState other, Direction face) {
-        return state.is(o41i.uwu.UwuModCommon.WireBlocks)
-                && other.is(o41i.uwu.UwuModCommon.WireBlocks)
-                && MultifaceBlock.hasFace(other, face);
+        if (!MultifaceBlock.hasFace(other, face)) return false;
+
+        return  Stream.of(state, other)
+                .allMatch(x -> x.is(UwuModCommon.WireBlocks) || x.getBlock() instanceof WireBlock);
     }
 
     private record Layout(Direction face, End forward, End back, End right, End left) {

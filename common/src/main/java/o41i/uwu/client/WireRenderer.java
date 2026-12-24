@@ -9,16 +9,20 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.Direction;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.item.WireProbeItem;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     private static final ResourceLocation TEXTURE =
@@ -27,13 +31,19 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
 
     public WireRenderer(BlockEntityRendererProvider.Context context) {}
 
+    private boolean heldProbe(Player player) {
+        if (player == null) return false;
+
+        return Stream.of(player.getMainHandItem(), player.getOffhandItem())
+                .anyMatch(x -> x.is(UwuModCommon.NetworkSetupItems) || x.getItem() instanceof WireProbeItem);
+
+    }
+
     @Override
     public void render(WireEntity wire, float partialTick, PoseStack pose, MultiBufferSource buffers,
                        int light, int overlay) {
         var player = Minecraft.getInstance().player;
-        boolean probeHeld = player != null
-                && (player.getMainHandItem().is(UwuModCommon.NetworkSetupItems)
-                || player.getOffhandItem().is(UwuModCommon.NetworkSetupItems));
+        var probeHeld = heldProbe(player);
         float alpha = 0.0f;
         if (probeHeld) {
             float distance = (float) Math.sqrt(player.distanceToSqr(wire.getBlockPos().getCenter()));

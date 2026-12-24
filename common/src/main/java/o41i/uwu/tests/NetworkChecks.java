@@ -2,7 +2,6 @@ package o41i.uwu.tests;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.Direction;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -80,10 +79,12 @@ public final class NetworkChecks {
 
         var wirePos = pos.east();
         level.setBlockAndUpdate(wirePos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(wirePos.north(), Blocks.STONE.defaultBlockState());
         var wire = (WireBlock) UwuModCommon.WireBlock.get();
         var wireState = wire.defaultBlockState()
                 .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true)
-                .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
+                .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true)
+                .setValue(MultifaceBlock.getFaceProperty(Direction.NORTH), true);
         level.setBlockAndUpdate(wirePos, wireState);
         manager.onBlockCreated(level, wirePos, wireState);
         var wireSource = new BlockSource(level, wirePos);
@@ -98,15 +99,25 @@ public final class NetworkChecks {
         test.assertTrue(manager.fromSource(adjacentInventory).anyMatch(value -> value == network),
                 "An inventory placed next to a wire must join its network");
 
+        var neighbourInventoryPos = wirePos.north();
+        level.setBlockAndUpdate(neighbourInventoryPos, Blocks.CHEST.defaultBlockState());
+        var neighbourInventory = new BlockSource(level, neighbourInventoryPos);
+        test.assertTrue(manager.fromSource(neighbourInventory).anyMatch(value -> value == network),
+                "An inventory placed on an existing wire face must join its network");
+
         network.remove(source, first);
-        test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
-                "Removed block source is still indexed");
+        test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
+                "Removing an explicit storage removed the discovered inventory");
         test.assertTrue(network.getConnections(first).findAny().isEmpty(),
                 "Removed storage still has network connections");
+        network.remove(source);
+        test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
+                "Removed block source is still indexed");
         network.remove(destination, second);
         network.remove(itemEndpoint);
         network.remove(wireSource);
         network.remove(adjacentInventory);
+        network.remove(neighbourInventory);
         network.remove(chunk);
         test.assertTrue(manager.fromSource(chunk).findAny().isEmpty(),
                 "Removed chunk is still indexed");
