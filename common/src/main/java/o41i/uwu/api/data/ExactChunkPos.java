@@ -45,7 +45,7 @@ public class ExactChunkPos extends ChunkPos implements iExactPos {
         var dim = ResourceLocation.parse(tag.getString("dim"));
         var pos = new ChunkPos(tag.getLong("chunk"));
         var key = ResourceKey.create(Registries.DIMENSION, dim);
-        return new ExactChunkPos(key.location(), pos, () -> server.getLevel(key));
+        return new ExactChunkPos(key.location(), pos, () -> server == null ? null : server.getLevel(key));
     }
 
     @Override

@@ -1,7 +1,9 @@
 package o41i.uwu.api.network;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.data.iNBT;
 import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.Nullable;
@@ -13,6 +15,9 @@ public interface iNetworkManager extends iNBT {
     Stream<iNetwork> fromSource(iSource<?> source);
 
     iNetwork create(BlockPos pos);
+
+    @Nullable BlockState loadedState(BlockPos pos);
+    MinecraftServer server();
 
     interface iNetworkManagerOwner {
         iNetworkManager uwu$networkManager();

@@ -1,7 +1,8 @@
 package o41i.uwu.network;
 
 import com.google.common.collect.HashMultimap;
-import com.google.common.collect.Multimap;
+import com.google.common.collect.SetMultimap;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -18,28 +19,50 @@ import o41i.uwu.wire.WireBlock;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Iterator;
+import java.util.*;
 import java.util.stream.Stream;
 
 /**
- * Network-local registrations that reactively maintain the manager's shared indexes.
+ * Source identity survives chunk unloads independently of runtime storage handles.
  */
-public class Network implements iNetwork {
+public abstract class Network implements iNetwork {
     private final iNetworkManager manager;
     private final NetworkKey id;
-    private final Multimap<iSource<?>, iUniStorage<?>> storagesBySource = HashMultimap.create();
+    private final Map<iSource<?>, Node> perSource = new HashMap<>();
+    private final SetMultimap<ChunkSource, iSource<?>> sourcesByChunk = HashMultimap.create();
+
+    private static final class Node {
+        private ChunkSource chunk;
+        private final Set<Handle> handles = new HashSet<>();
+
+        private boolean add(iUniStorage<?> storage, boolean supplied) {
+            if (handles.contains(new Handle(storage, true))) return false;
+            if (!handles.add(new Handle(storage, supplied))) return false;
+            // Promoting a discovered handle to manual ownership keeps the same live handle.
+            return !supplied || !handles.remove(new Handle(storage, false));
+        }
+    }
+
+    private record Handle(iUniStorage<?> storage, boolean supplied) {
+    }
 
     Network(iNetworkManager manager, NetworkKey id) {
         this.manager = manager;
         this.id = id;
     }
 
-    protected void afterAdded(iSource<?> source, iUniStorage<?> storage) {
+    protected abstract void afterAdd(iSource<?> source);
 
+    protected abstract void afterRemove(iSource<?> source);
+
+    protected void afterAdd(iSource<?> source, @NotNull iUniStorage<?> storage) {
     }
 
-    protected void afterRemoved(iSource<?> source, iUniStorage<?> storage) {
+    protected void afterRemove(iSource<?> source, @NotNull iUniStorage<?> storage) {
+    }
 
+    boolean hasSource(iSource<?> source) {
+        return perSource.containsKey(source) || sourcesByChunk.containsKey(source);
     }
 
     @Override
@@ -49,63 +72,104 @@ public class Network implements iNetwork {
 
     @Override
     public @NotNull Iterator<iSource<?>> iterator() {
-        return storagesBySource.keySet().iterator();
+        return Collections.unmodifiableSet(perSource.keySet()).iterator();
     }
 
     @Override
     public Stream<iUniStorage<?>> storages(iSource<?> source) {
-        return storagesBySource.get(source).stream();
+        var node = perSource.get(source);
+        return node == null ? Stream.empty() : List.copyOf(node.handles).stream().map(Handle::storage);
     }
 
     @Override
     public void onAdd(iSource<?> source, @Nullable iUniStorage<?> storage) {
-        if (source == null) return;
+        var node = register(source);
+        if (storage == null) discover(source);
+        else if (node.add(storage, true)) afterAdd(source, storage);
+    }
 
-        if (storage == null) {
-            for (var st : UwuModCommon.wireStorages(source).toList()) {
-                this.onAdd(source, st);
-            }
+    private Node register(iSource<?> source) {
+        var node = perSource.get(source);
+        if (node == null) {
+            node = new Node();
+            perSource.put(source, node);
+            afterAdd(source);
+            if (source instanceof BlockSource block) attach(source, node, block.asChunkSource());
         }
+        return node;
+    }
 
-        if (storage != null && storagesBySource.put(source, storage)) {
-            UwuModCommon.LOG.debug("Registered storage handle {} for source {}", storage, source);
-            this.afterAdded(source, storage);
+    private void attach(iSource<?> source, Node node, ChunkSource chunk) {
+        if (node.chunk != null) detach(node.chunk, source);
+        node.chunk = chunk;
+        sourcesByChunk.put(chunk, source);
+        if (sourcesByChunk.get(chunk).size() == 1) afterAdd(chunk);
+    }
 
-            if (source instanceof BlockSource bs) {
-                this.onAdd(bs.asChunkSource(), storage);
-            }
-
-            this.discover(source);
-        }
+    private void detach(ChunkSource chunk, iSource<?> source) {
+        if (sourcesByChunk.remove(chunk, source) && !sourcesByChunk.containsKey(chunk))
+            afterRemove(chunk);
     }
 
     private void discover(iSource<?> source) {
-        // todo implement!!!
+        if (source instanceof ChunkSource) return;
+        if (source instanceof BlockSource block) {
+            var state = manager.loadedState(block.get());
+            if (state == null) return;
+            if (isWire(state)) {
+                for (var direction : Direction.values()) {
+                    refreshNeighbour(block.move(direction));
+                }
+                return;
+            }
+        }
+        if (source instanceof EntitySource<?> entity && entity.get() == null) return;
+        refreshStorage(source);
+    }
+
+    private void refreshStorage(iSource<?> source) {
+        replaceDiscovered(source, UwuModCommon.wireStorages(source).toList());
+    }
+
+    private void replaceDiscovered(iSource<?> source, List<iUniStorage<?>> handles) {
+        var node = perSource.get(source);
+        if (node == null) {
+            if (handles.isEmpty()) return;
+            node = register(source);
+        }
+        var iterator = node.handles.iterator();
+        while (iterator.hasNext()) {
+            var handle = iterator.next();
+            if (handle.supplied() || handles.contains(handle.storage())) continue;
+            iterator.remove();
+            afterRemove(source, handle.storage());
+        }
+        for (var storage : handles) {
+            if (node.add(storage, false)) afterAdd(source, storage);
+        }
+    }
+
+    private void releaseStorage(iSource<?> source, Node node) {
+        var previous = List.copyOf(node.handles);
+        node.handles.clear();
+        for (var handle : previous) afterRemove(source, handle.storage());
     }
 
     @Override
     public void onRemoved(iSource<?> source, @Nullable iUniStorage<?> storage) {
-        if (source == null || !storagesBySource.containsKey(source)) return;
-
-        if (storage == null) {
-            for (var st : storagesBySource.get(source)) {
-                this.onRemoved(source, st);
-            }
+        var node = perSource.get(source);
+        if (node == null) return;
+        if (storage != null) {
+            if (!node.handles.removeIf(handle -> handle.storage().equals(storage))) return;
+            afterRemove(source, storage);
+            if (!node.handles.isEmpty()) return;
+        } else {
+            releaseStorage(source, node);
         }
 
-        if (storage != null && storagesBySource.remove(source, storage)) {
-            UwuModCommon.LOG.info("Removed storage {} from network {}", storage, this);
-            this.afterRemoved(source, storage);
-
-            if (source instanceof BlockSource bs) {
-                this.onRemoved(bs.asChunkSource(), storage);
-            }
-
-            if (storagesBySource.containsKey(source) && storagesBySource.get(source).isEmpty()) {
-                storagesBySource.removeAll(source);
-                UwuModCommon.LOG.info("Removed source {} from network {}", source, this);
-            }
-        }
+        perSource.remove(source);
+        afterRemove(source);
+        if (node.chunk != null) detach(node.chunk, source);
     }
 
     static boolean isWire(BlockState state) {
@@ -114,66 +178,76 @@ public class Network implements iNetwork {
 
     @Override
     public void onBlockChanged(BlockSource source, BlockState oldState, BlockState newState) {
-        if (oldState.getBlock() != newState.getBlock())
-            onRemoved(source, null);
-
+        if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
         if (isWire(newState)) {
-            if (!this.storagesBySource.containsKey(source)) {
-                this.onAdd(source, null);
-            }
+            register(source);
+            discover(source);
         } else if (newState.hasBlockEntity()) {
-            onAdd(source, null);
+            refreshStorage(source);
         }
     }
 
     @Override
     public void onNeighbourChanged(BlockSource source, BlockSource neighbour, boolean movedByPiston) {
-        // todo implement
+        if (perSource.containsKey(source)) refreshNeighbour(neighbour);
     }
 
-    @Override
-    public void onLoad(ChunkSource chunkSource) {
-        // todo implement
-    }
-
-    @Override
-    public void onUnload(ChunkSource chunkSource) {
-        for (var st : this.storages(chunkSource).toList()) {
-            this.storagesBySource.remove(chunkSource, st);
+    private void refreshNeighbour(BlockSource neighbour) {
+        var state = manager.loadedState(neighbour.get());
+        if (state == null || isWire(state)) return;
+        if (state.hasBlockEntity()) {
+            refreshStorage(neighbour);
+        } else {
+            replaceDiscovered(neighbour, List.of());
         }
+    }
+
+    // Restoring known nodes must not expand the network or inspect neighbouring chunks.
+    private void restoreStorage(iSource<?> source) {
+        if (source instanceof BlockSource block) {
+            var state = manager.loadedState(block.get());
+            if (state != null && state.hasBlockEntity() && !isWire(state)) refreshStorage(block);
+        } else {
+            discover(source);
+        }
+    }
+
+    @Override
+    public void onLoad(ChunkSource chunk) {
+        for (var source : sourcesByChunk.get(chunk)) restoreStorage(source);
+    }
+
+    @Override
+    public void onUnload(ChunkSource chunk) {
+        for (var source : sourcesByChunk.get(chunk)) releaseStorage(source, perSource.get(source));
     }
 
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        this.id().saveAdditional(tag, registries);
+        id.saveAdditional(tag, registries);
         var nodes = new ListTag();
-
-        for (var src : this) {
-            var t = new CompoundTag();
-            src.saveAdditional(t, registries);
-            nodes.add(t);
+        for (var source : perSource.keySet()) {
+            var node = new CompoundTag();
+            source.saveAdditional(node, registries);
+            nodes.add(node);
         }
-
         tag.put("nodes", nodes);
     }
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
+        for (var source : List.copyOf(perSource.keySet())) onRemoved(source, null);
         id.loadAdditional(tag, registries);
-
-        if (tag.get("nodes") instanceof ListTag nodes) {
-            for (Tag rawNode : nodes) {
-                if (rawNode instanceof CompoundTag t) {
-                    if (iSource.load(t, registries, server) instanceof iSource<?> source) {
-                        this.onAdd(source, null);
-                    }
-                }
-            }
+        for (var node : tag.getList("nodes", Tag.TAG_COMPOUND)) {
+            var source = iSource.load((CompoundTag) node, registries, server);
+            if (source == null) continue;
+            register(source);
+            restoreStorage(source);
         }
     }
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        throw new UnsupportedOperationException();
+        loadAdditional(tag, registries, manager.server());
     }
 }

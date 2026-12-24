@@ -12,13 +12,6 @@ import java.util.Objects;
 
 public class ChunkSource extends iSource<ExactChunkPos> {
     public static final String TYPE = "chunk";
-    static {
-        iSource.Loaders.put(TYPE, (compoundTag, provider, minecraftServer) -> {
-            var r = new ChunkSource();
-            r._ref.with(ExactChunkPos.load(compoundTag, provider, minecraftServer));
-            return r;
-        });
-    }
 
     public ChunkSource(Level level, ChunkPos pos) {
         this._ref.with(new ExactChunkPos(level, pos));

@@ -1,6 +1,7 @@
 package o41i.uwu.api.source;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.MinecraftServer;
@@ -12,13 +13,6 @@ import java.util.Objects;
 
 public class BlockSource extends iSource<ExactBlockPos> {
     public static final String TYPE = "block";
-    static {
-        iSource.Loaders.put(TYPE, (compoundTag, provider, minecraftServer) -> {
-            var r = new BlockSource();
-            r.loadAdditional(compoundTag, provider, minecraftServer);
-            return r;
-        });
-    }
 
     public BlockSource(Level level, BlockPos pos) {
         this._ref.with(new ExactBlockPos(level, pos));
@@ -34,6 +28,9 @@ public class BlockSource extends iSource<ExactBlockPos> {
 
     public ChunkSource asChunkSource() {
         return new ChunkSource(this.get().level(), this.get());
+    }
+    public BlockSource move(Direction direction) {
+        return new BlockSource(this.get().level(), this.get().relative(direction));
     }
 
     @Override

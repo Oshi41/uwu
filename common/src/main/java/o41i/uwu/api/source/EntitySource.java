@@ -12,13 +12,6 @@ import java.util.UUID;
 
 public class EntitySource<T extends Entity> extends iSource<T> {
     public static final String TYPE = "entity";
-    static {
-        iSource.Loaders.put(TYPE, (tag, registries, server) -> {
-            var r = new EntitySource<>();
-            r.loadAdditional(tag, registries, server);
-            return r;
-        });
-    }
 
     private UUID uuid;
     private EntityType<?> type;
@@ -57,17 +50,18 @@ public class EntitySource<T extends Entity> extends iSource<T> {
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("type", TYPE);
         tag.putUUID("uuid", uuid);
-        tag.putString("entity", type.toString());
+        tag.putString("entity", EntityType.getKey(type).toString());
     }
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
         uuid = tag.getUUID("uuid");
         type = EntityType.byString(tag.getString("entity"))
-                .orElseThrow(() -> new IllegalStateException("Unknown entity type: " + tag.getString("type")));
+                .orElseThrow(() -> new IllegalStateException("Unknown entity type: " + tag.getString("entity")));
 
         this._ref.clear();
         this._ref.with(() -> {
+            if (server == null) return null;
             for (ServerLevel level : server.getAllLevels()) {
                 if (level.getEntity(uuid) instanceof Entity e
                         && Objects.equals(e.getType(), type)) {

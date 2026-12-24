@@ -24,6 +24,7 @@ import o41i.uwu.api.transfer.iTransferResult;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.BeforeAll;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -36,7 +37,7 @@ class NetworkIndexTest {
     }
 
     private final NetworkManager manager = new NetworkManager(null);
-    private final Network network = new Network(manager, new NetworkKey(new ChunkPos(-2, 3), 42));
+    private final Network network = manager.create(new NetworkKey(new ChunkPos(-2, 3), 42));
     private final Storage storage = new Storage();
 
     private static final class UwuResource {
@@ -81,7 +82,7 @@ class NetworkIndexTest {
     @Test
     void managerKeepsSharedSourceUntilEveryNetworkRemovesIt() {
         var source = new BlockSource(null, new BlockPos(4, 64, 8));
-        var other = new Network(manager, new NetworkKey(new ChunkPos(0, 0), 43));
+        var other = manager.create(new NetworkKey(new ChunkPos(0, 0), 43));
         network.onAdd(source, storage);
         other.onAdd(source, storage);
 
@@ -101,7 +102,7 @@ class NetworkIndexTest {
         var data = new CompoundTag();
         network.saveAdditional(data, null);
 
-        var restored = new Network(manager, new NetworkKey());
+        var restored = manager.create(new NetworkKey());
         restored.loadAdditional(data, null);
         assertEquals(network.id(), restored.id());
         assertTrue(manager.fromSource(source).anyMatch(value -> value == restored));
@@ -114,19 +115,129 @@ class NetworkIndexTest {
     }
 
     @Test
-    void unsupportedRegistrationsFailWithoutChangingIndexes() {
-        assertThrows(IllegalArgumentException.class, () -> network.onAdd(null, storage));
+    void managerRestoresEmptyNodesAndOnlyExplicitChunkRegistrations() {
+        var local = new BlockSource(null, BlockPos.ZERO);
+        var remote = new BlockSource(null, new BlockPos(32, 0, 0));
+        network.onAdd(local, null);
+        network.onAdd(local.asChunkSource(), null);
+        network.onAdd(remote, storage);
+        assertTrue(manager.isDirty());
+
+        var saved = manager.save(new CompoundTag(), null);
+        manager.loadAdditional(saved, null);
+        assertFalse(manager.isDirty());
+        var restored = manager.fromSource(local).findFirst().orElseThrow();
+        assertNotSame(network, restored);
+        assertEquals(List.of(restored), manager.fromSource(remote.asChunkSource()).toList());
+        assertTrue(restored.storages(remote).findAny().isEmpty());
+
+        restored.onRemoved(local, null);
+        restored.onRemoved(remote, null);
+        assertTrue(manager.isDirty());
+        assertEquals(List.of(restored), manager.fromSource(local.asChunkSource()).toList());
+        assertTrue(manager.fromSource(remote.asChunkSource()).findAny().isEmpty());
+    }
+
+    @Test
+    void dispatchCanRemoveEveryNetworkAndHandleFromTheSameSource() {
+        var source = new BlockSource(null, BlockPos.ZERO);
+        var other = manager.create(new NetworkKey());
+        network.onAdd(source, storage);
+        network.onAdd(source, new Storage());
+        other.onAdd(source, storage);
+
+        var handles = network.storages(source);
+        manager.fromSource(source).forEach(member -> member.onRemoved(source, null));
+        assertEquals(2, handles.count());
+        assertTrue(manager.fromSource(source).findAny().isEmpty());
+        assertTrue(manager.fromSource(source.asChunkSource()).findAny().isEmpty());
+    }
+
+    @Test
+    void itemIndexSurvivesChangesToTheLiveStackCount() {
+        var stack = new ItemStack(Items.STONE, 3);
+        network.onAdd(new ItemStackSource(stack), storage);
+        stack.setCount(0);
+
+        var lookup = new ItemStackSource(new ItemStack(Items.STONE));
+        assertEquals(List.of(network), manager.fromSource(lookup).toList());
+        network.onRemoved(lookup, null);
+        assertFalse(network.iterator().hasNext());
+    }
+
+    @Test
+    void unresolvedEntityRestoresByTypeAndUuidWithoutAHandle() {
+        var source = new EntitySource<>(new ItemEntity(EntityType.ITEM, null));
+        network.onAdd(source, storage);
+        var saved = manager.save(new CompoundTag(), null);
+        manager.loadAdditional(saved, null);
+        var restored = manager.fromSource(source).findFirst().orElseThrow();
+        assertTrue(restored.storages(source).findAny().isEmpty());
+    }
+
+    @Test
+    void chunksCannotHoldStorageHandles() {
         assertThrows(IllegalArgumentException.class,
                 () -> network.onAdd(new ChunkSource(null, new ChunkPos(0, 0)), storage));
 
-        var unsupported = new iSource<Object>() {
+        assertFalse(network.iterator().hasNext());
+    }
+
+    @Test
+    void customSourcesParticipateInManagerIndexing() {
+        var custom = new iSource<Object>() {
             @Override public int hashCode() { return 1; }
             @Override public boolean equals(Object obj) { return obj == this; }
             @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {}
             @Override public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {}
         };
-        assertThrows(IllegalArgumentException.class, () -> network.onAdd(unsupported, storage));
-        assertFalse(network.iterator().hasNext());
+        network.onAdd(custom, storage);
+        assertEquals(List.of(network), manager.fromSource(custom).toList());
+        network.onRemoved(custom, storage);
+        assertTrue(manager.fromSource(custom).findAny().isEmpty());
+    }
+
+    @Test
+    void hooksReportEachHandleOnceAcrossPartialRemovalAndUnload() {
+        var added = new ArrayList<iUniStorage<?>>();
+        var removed = new ArrayList<iUniStorage<?>>();
+        var members = new ArrayList<iSource<?>>();
+        var observed = new Network(manager, new NetworkKey()) {
+            @Override
+            protected void afterAdd(iSource<?> source) {
+                members.add(source);
+            }
+
+            @Override
+            protected void afterRemove(iSource<?> source) {
+                members.remove(source);
+            }
+
+            @Override
+            protected void afterAdd(iSource<?> source, iUniStorage<?> handle) {
+                assertNotNull(handle);
+                added.add(handle);
+            }
+
+            @Override
+            protected void afterRemove(iSource<?> source, iUniStorage<?> handle) {
+                assertNotNull(handle);
+                removed.add(handle);
+            }
+        };
+        var source = new BlockSource(null, BlockPos.ZERO);
+        var second = new Storage();
+        observed.onAdd(source, storage);
+        observed.onAdd(source, storage);
+        observed.onAdd(source, second);
+        observed.onRemoved(source, storage);
+        observed.onUnload(source.asChunkSource());
+        assertEquals(List.of(source, source.asChunkSource()), members);
+        observed.onRemoved(source, null);
+
+        assertTrue(members.isEmpty());
+        assertEquals(List.of(storage, second), added);
+        assertEquals(added, removed);
     }
 
     @Test

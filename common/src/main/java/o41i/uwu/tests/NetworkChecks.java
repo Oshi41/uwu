@@ -2,6 +2,7 @@ package o41i.uwu.tests;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -60,7 +61,7 @@ public final class NetworkChecks {
         var blockStorage = UwuModCommon.wireStorages(source).findFirst().orElse(null);
         test.assertTrue(blockStorage != null, "The item resource did not expose a block inventory");
         var destination = new BlockSource(level, pos.above());
-        var network = manager.create(new ChunkPos(pos));
+        var network = manager.create(pos);
         var first = new Probe();
         var second = new Probe();
 
@@ -112,12 +113,28 @@ public final class NetworkChecks {
                 "Removed storage is still registered");
         var handles = network.storages(source).toList();
         test.assertTrue(handles.size() == 1, "Repeated updates duplicated the detected storage");
+        network.onAdd(source, handles.getFirst());
+        test.assertTrue(network.storages(source).count() == 1,
+                "Supplying an already discovered handle duplicated it");
+        network.onNeighbourChanged(wireSource, source, false);
+        test.assertTrue(network.storages(source).anyMatch(handle -> handle == handles.getFirst()),
+                "Refreshing the inventory dropped a manually retained handle");
         network.onUnload(chunk);
         test.assertTrue(network.storages(source).findAny().isEmpty(),
                 "Unloading the chunk retained a live storage");
         network.onLoad(chunk);
         test.assertTrue(network.storages(source).count() == 1,
                 "Loading the chunk did not rediscover its inventory");
+
+        var saved = new CompoundTag();
+        network.saveAdditional(saved, level.registryAccess());
+        network.loadAdditional(saved, level.registryAccess());
+        test.assertTrue(network.storages(source).count() == 1,
+                "Restoring the network did not rediscover the loaded inventory");
+        test.assertTrue(network.storages(itemEndpoint).count() == 1,
+                "Restoring the network lost the item stack source");
+        test.assertTrue(manager.fromSource(wireSource).anyMatch(value -> value == network),
+                "Restoring the network lost a wire without storage");
         network.onRemoved(source, null);
         test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
                 "Removed block source is still indexed");

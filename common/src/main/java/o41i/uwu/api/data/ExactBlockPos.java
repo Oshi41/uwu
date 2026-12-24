@@ -59,7 +59,7 @@ public class ExactBlockPos extends BlockPos implements iExactPos {
         _level.clear();
         _level.with(() -> {
             var key = ResourceKey.create(Registries.DIMENSION, _dim);
-            return server.getLevel(key);
+            return server == null ? null : server.getLevel(key);
         });
     }
 }

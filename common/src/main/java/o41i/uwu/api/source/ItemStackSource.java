@@ -7,47 +7,40 @@ import net.minecraft.world.item.ItemStack;
 
 public class ItemStackSource extends iSource<ItemStack> {
     public static final String TYPE = "itemstack";
-    static {
-        iSource.Loaders.put(TYPE, (tag, registries, server) -> {
-            var r = new ItemStackSource();
-            r.loadAdditional(tag, registries, server);
-            return r;
-        });
-    }
+
+    private ItemStack identity;
 
     public ItemStackSource() {
         this(ItemStack.EMPTY);
     }
 
     public ItemStackSource(ItemStack stack) {
-        this._ref.with(stack);
+        identity = stack.copyWithCount(1);
+        _ref.with(stack);
     }
 
     @Override
     public int hashCode() {
-        return this.get().hashCode();
+        return ItemStack.hashItemAndComponents(identity);
     }
 
     @Override
     public boolean equals(Object obj) {
-        if (obj instanceof iSource<?> other
-                && other.get() instanceof ItemStack stack) {
-            return ItemStack.isSameItemSameComponents(stack, this.get());
-        }
-
-        return false;
+        return obj instanceof ItemStackSource other
+                && ItemStack.isSameItemSameComponents(identity, other.identity);
     }
 
     @Override
     public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putString("type", TYPE);
-        tag.put("item", this.get().save(registries, new CompoundTag()));
+        tag.put("item", get().saveOptional(registries));
     }
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
         var result = ItemStack.parse(registries, tag.getCompound("item")).orElse(ItemStack.EMPTY);
-        this._ref.clear();
+        identity = result.copyWithCount(1);
+        _ref.clear();
         this._ref.with(result);
     }
 }

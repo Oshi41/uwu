@@ -16,6 +16,22 @@ import java.util.function.Supplier;
 public abstract class iSource<T> implements iNBT, Supplier<T> {
     public static final Map<String, TriFunction<CompoundTag, HolderLookup.Provider, MinecraftServer, iSource<?>>> Loaders = new HashMap<>();
 
+    // SavedData can be read before the first instance of any built-in source exists.
+    static {
+        register(BlockSource.TYPE, BlockSource::new);
+        register(ChunkSource.TYPE, ChunkSource::new);
+        register(EntitySource.TYPE, EntitySource::new);
+        register(ItemStackSource.TYPE, ItemStackSource::new);
+    }
+
+    private static void register(String type, Supplier<iSource<?>> factory) {
+        Loaders.put(type, (tag, registries, server) -> {
+            var source = factory.get();
+            source.loadAdditional(tag, registries, server);
+            return source;
+        });
+    }
+
     protected final RefHolder<T> _ref = new RefHolder<>();
 
     @Override

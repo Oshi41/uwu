@@ -71,16 +71,11 @@ The geometry lookup refuses to load chunks on outline queries from `ServerLevel`
 
 The name format is `uwu-wire-net-<chunkX>-<chunkZ>-<creationTick>`. Network keys are persisted in the dimension's `SavedData`.
 
-`NetworkManager` owns networks for one `ServerLevel` and stores them by `NetworkKey`. It is attached to `ServerLevel` through the server-level mixin and is exposed through `iNetworkManager.get(level)`.
+`NetworkManager` owns the networks for one `ServerLevel`. The server-level mixin exposes it through `iNetworkManager.get(level)`.
 
-`NetworkManager` persists:
+The manager saves each nonempty network once, including its key and registered block, chunk, entity and item-stack sources. Only explicitly registered chunks appear in the node list. Loading rebuilds indirect chunk membership from blocks and resolved entities.
 
-- the network key;
-- block and chunk sources;
-- whether a block or chunk source is explicit;
-- network membership.
-
-Storage handles are runtime objects and are not persisted. On restart or chunk reload, callers or platform adapters must rediscover storage handles.
+Storage handles exist only at runtime. Loading rediscovers handles for available sources. Unresolved entities retain their UUID and type until they can be registered again.
 
 ## 6. Source types
 
@@ -106,7 +101,7 @@ If no storage is supplied:
 3. The common item fallback searches vanilla containers, entities, and item stacks.
 4. A source with no discovered storage is retained as an explicit node.
 
-The network forbids storage handles for `ChunkSource`. It also prevents a source from being registered in a network owned by another level.
+The network forbids storage handles for `ChunkSource`. Callers are responsible for choosing the correct level and thread.
 
 `onRemoved(source, storage)` removes one handle. Passing null removes the source and all of its handles.
 
@@ -114,14 +109,9 @@ Iterate over the network to visit its registered sources. The iterator is read-o
 
 ## 8. Manager indexes
 
-`NetworkManager` maintains four independent indexes:
+`NetworkManager` overrides the single-argument `afterAdd(source)` and `afterRemove(source)` hooks for membership changes. The two-argument hooks report only real storage handles.
 
-- block source to networks;
-- chunk source to networks;
-- entity source to networks;
-- item-stack source to networks.
-
-Block and entity registrations also contribute a chunk reference. `chunkReferences` counts references so chunk membership is retained until the final network leaves or removes that chunk.
+The `perSource` map holds every registered node, including wires and unloaded nodes with no handles. Each node remembers its chunk and which handles were supplied manually. A second index groups block and entity sources by chunk so loading or unloading a chunk visits only its members. Removing the last member releases the chunk index entry unless the network explicitly registered that chunk.
 
 Queries are available through `iNetworkManager.fromSource(source)` and return snapshot streams, so callbacks can update the indexes during dispatch.
 
@@ -132,7 +122,7 @@ The `ServerLevelMixin` intercepts `onBlockStateChange` and asks the level manage
 When a wire block is created:
 
 1. Existing membership for the block position is checked.
-2. An adjacent network is selected if one is connected.
+2. The manager prefers a network on an adjacent wire, then one on an adjacent block entity. It checks only available chunks.
 3. A new network is created when no adjacent network exists.
 4. Inventory storage is discovered at adjacent block entities.
 
@@ -144,7 +134,7 @@ When a block is removed, the network removes every source registered at that blo
 
 ## 10. Chunk lifecycle
 
-`ChunkMapMixin` dispatches `onLoad` at FULL or higher and `onUnload` below FULL for each network indexed by the chunk. Unloading clears live block handles while keeping source membership. Loading rediscovers storage for the chunk's registered non-explicit blocks. Callers must supply custom handles again after unloading.
+`ChunkMapMixin` dispatches `onLoad` at FULL or higher and `onUnload` below FULL for each network indexed by the chunk. Unloading clears the live handles of that chunk's members while preserving membership. Loading checks only registered members and rediscovers available storage without scanning terrain. Callers must supply custom handles again after unloading.
 
 The WireRoutes implementation has no explicit chunk-availability loading mechanism. It only receives block-state lookups and treats an unavailable or closed block as non-air.
 
