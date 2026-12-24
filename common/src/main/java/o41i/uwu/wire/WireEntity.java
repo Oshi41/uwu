@@ -6,10 +6,12 @@ import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.network.WireRoutes;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 public final class WireEntity extends BlockEntity {
     private long lastSample = Long.MIN_VALUE;
@@ -20,6 +22,11 @@ public final class WireEntity extends BlockEntity {
 
     public WireEntity(BlockPos pos, BlockState state) {
         super(UwuModCommon.WireBlockEntity.get(), pos, state);
+    }
+
+    public Set<BlockPos> findConnectedNetworkPositions() {
+        return level == null ? Set.of()
+                : WireRoutes.connectedPositions(level, worldPosition, getBlockState().getBlock());
     }
 
     /**

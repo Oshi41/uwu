@@ -3,6 +3,10 @@ package o41i.uwu.network;
 import com.google.common.collect.Multimap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.iUniStorage;
 
 import java.util.*;
@@ -14,7 +18,7 @@ import java.util.function.Function;
  * for each recalculation so cached block states and visited faces belong to one layout.
  * The result records reachable storage pairs without retaining individual paths.
  */
-final class WireRoutes {
+public final class WireRoutes {
     record Cell(boolean air, Set<Direction> faces) {
         static final Cell AIR = new Cell(true, Set.of());
         static final Cell CLOSED = new Cell(false, Set.of());
@@ -38,6 +42,25 @@ final class WireRoutes {
 
     WireRoutes(Function<BlockPos, Cell> read) {
         this.read = read;
+    }
+
+    public static Set<BlockPos> connectedPositions(Level level, BlockPos start, Block wireBlock) {
+        if (!level.hasChunkAt(start)) return Set.of();
+        BlockState startState = level.getBlockState(start);
+        if (startState.getBlock() != wireBlock) return Set.of();
+
+        var routes = new WireRoutes(pos -> {
+            if (!level.hasChunkAt(pos)) return Cell.CLOSED;
+            BlockState state = level.getBlockState(pos);
+            if (state.getBlock() == wireBlock)
+                return new Cell(false, MultifaceBlock.availableFaces(state));
+            return state.isAir() ? Cell.AIR : Cell.CLOSED;
+        });
+        var positions = new HashSet<BlockPos>();
+        for (Direction face : MultifaceBlock.availableFaces(startState)) {
+            routes.walk(new Track(start, face), track -> positions.add(track.pos()));
+        }
+        return Set.copyOf(positions);
     }
 
     private Cell cell(BlockPos pos) {

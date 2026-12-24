@@ -1,66 +1,99 @@
 package o41i.uwu.client;
 
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.Minecraft;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.entity.player.Player;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
-import o41i.uwu.item.WireProbeItem;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Stream;
+import java.util.Set;
 
 public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
+
     private static final ResourceLocation TEXTURE =
             UwuModCommon.rc("textures/block/item_wire.png");
+    private static final int NORMAL_COLOR = 0xFFFFFFFF;
+    private static final RenderType XRAY_LINES = new RenderType(
+            "uwu:wire_network_xray",
+            DefaultVertexFormat.POSITION_COLOR,
+            VertexFormat.Mode.LINES,
+            256,
+            false,
+            false,
+            () -> {
+                RenderSystem.enableBlend();
+                RenderSystem.defaultBlendFunc();
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
+                RenderSystem.lineWidth(1.0F);
+                RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            },
+            () -> {
+                RenderSystem.depthMask(true);
+                RenderSystem.enableDepthTest();
+                RenderSystem.disableBlend();
+            }) {};
+
     private final Map<WireShape, Vertex[]> meshes = new IdentityHashMap<>();
+    private long outlineRevision = Long.MIN_VALUE;
+    private List<Line> outlineMesh = List.of();
 
     public WireRenderer(BlockEntityRendererProvider.Context context) {}
 
-    private boolean heldProbe(Player player) {
-        if (player == null) return false;
-
-        return Stream.of(player.getMainHandItem(), player.getOffhandItem())
-                .anyMatch(x -> x.is(UwuModCommon.NetworkSetupItems) || x.getItem() instanceof WireProbeItem);
-
-    }
-
     @Override
-    public void render(WireEntity wire, float partialTick, PoseStack pose, MultiBufferSource buffers,
-                       int light, int overlay) {
-        var player = Minecraft.getInstance().player;
-        var probeHeld = heldProbe(player);
-        float alpha = 0.0f;
-        if (probeHeld) {
-            float distance = (float) Math.sqrt(player.distanceToSqr(wire.getBlockPos().getCenter()));
-            alpha = Math.max(0.0f, 1.0f - distance / UwuModCommon.CONFIG.wireProbRange.get());
-        }
-        VertexConsumer vertices = buffers.getBuffer(probeHeld
-                ? RenderType.entityTranslucent(TEXTURE)
-                : RenderType.entitySolid(TEXTURE));
+    public void render(WireEntity wire, float partialTick, PoseStack pose,
+                       MultiBufferSource buffers, int light, int overlay) {
+        WireNetworkHighlight.update();
+        VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
         for (WireShape part : wire.visibleParts()) {
-            for (Vertex vertex : meshes.computeIfAbsent(part, WireRenderer::bake)) {
-                vertex.draw(pose.last(), vertices, light, overlay, alpha);
+            for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
+                v.draw(pose.last(), vertices, light, overlay, NORMAL_COLOR);
+            }
+        }
+
+        if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {
+            long revision = WireNetworkHighlight.revision();
+            if (revision != outlineRevision) {
+                outlineMesh = bakeNetworkOutline(wire, WireNetworkHighlight.positions());
+                outlineRevision = revision;
+            }
+        }
+        if (!outlineMesh.isEmpty() && wire.getBlockPos().equals(WireNetworkHighlight.target())) {
+            VertexConsumer outlineVertices = buffers.getBuffer(XRAY_LINES);
+            int outlineColor = WireNetworkHighlight.color();
+            for (Line line : outlineMesh) {
+                line.draw(pose.last(), outlineVertices, outlineColor, wire.getBlockPos());
+            }
+            if (buffers instanceof MultiBufferSource.BufferSource source) {
+                source.endBatch(RenderType.entitySolid(TEXTURE));
+                source.endBatch(XRAY_LINES);
             }
         }
     }
 
+    // ========== baking (unchanged) ==========
+
     private static Vertex[] bake(WireShape part) {
-        var mesh = new ArrayList<Vertex>();
+        List<Vertex> mesh = new ArrayList<>();
         for (VoxelShape layer : new VoxelShape[]{part.body(), part.stripe()}) {
             for (AABB box : layer.toAabbs()) {
                 for (Direction normal : Direction.values()) {
@@ -70,8 +103,9 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
                     Vec3 leftEdge = center.relative(right, -radius(box, right));
                     Vec3 rightEdge = center.relative(right, radius(box, right));
                     double halfHeight = radius(box, down);
+
                     mesh.add(vertex(leftEdge.relative(down, -halfHeight), normal, part.face()));
-                    mesh.add(vertex(leftEdge.relative(down, halfHeight), normal, part.face()));
+                    mesh.add(vertex(leftEdge.relative(down,  halfHeight), normal, part.face()));
                     mesh.add(vertex(rightEdge.relative(down, halfHeight), normal, part.face()));
                     mesh.add(vertex(rightEdge.relative(down, -halfHeight), normal, part.face()));
                 }
@@ -80,8 +114,23 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         return mesh.toArray(Vertex[]::new);
     }
 
+    private static List<Line> bakeNetworkOutline(WireEntity target, Set<BlockPos> positions) {
+        var lines = new HashSet<Line>();
+        var level = target.getLevel();
+        if (level == null) return List.of();
+        for (BlockPos pos : positions) {
+            if (!(level.getBlockEntity(pos) instanceof WireEntity wire)) continue;
+            for (WireShape part : wire.visibleParts()) {
+                part.body().forAllEdges((x1, y1, z1, x2, y2, z2) ->
+                        lines.add(Line.of(pos.getX() + x1, pos.getY() + y1, pos.getZ() + z1,
+                                pos.getX() + x2, pos.getY() + y2, pos.getZ() + z2)));
+            }
+        }
+        return List.copyOf(lines);
+    }
+
     private static double radius(AABB box, Direction axis) {
-        return (box.max(axis.getAxis()) - box.min(axis.getAxis())) / 2;
+        return (box.max(axis.getAxis()) - box.min(axis.getAxis())) / 2.0;
     }
 
     private static Direction right(Direction normal) {
@@ -90,38 +139,62 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
 
     private static Direction down(Direction normal) {
         return switch (normal) {
-            case UP -> Direction.SOUTH;
+            case UP   -> Direction.SOUTH;
             case DOWN -> Direction.NORTH;
-            default -> Direction.DOWN;
+            default   -> Direction.DOWN;
         };
     }
 
     private static float coordinate(Vec3 point, Direction axis) {
         float value = (float) point.get(axis.getAxis());
-        return axis.getAxisDirection() == Direction.AxisDirection.POSITIVE ? value : 1 - value;
+        return axis.getAxisDirection() == Direction.AxisDirection.POSITIVE ? value : 1f - value;
     }
 
     private static Vertex vertex(Vec3 point, Direction normal, Direction support) {
-        // Project both layers onto one 64px cross so splitting a bend into boxes never splits the artwork.
         Direction out = support.getOpposite();
         Direction across = right(out);
         float u = coordinate(point, across);
         float v = coordinate(point, down(out));
+
         if (normal.getAxis() != support.getAxis()) {
-            // Side profile occupies the top-left 26 x 5 pixels, with room for overhanging bends.
             float along = normal.getAxis() == across.getAxis() ? v : u;
-            u = (2 + 22 * along) / 64;
-            v = 5f / 64 - coordinate(point, out);
+            u = (2 + 22 * along) / 64f;
+            v = 5f / 64f - coordinate(point, out);
         }
         return new Vertex((float) point.x, (float) point.y, (float) point.z, u, v, normal);
     }
 
     private record Vertex(float x, float y, float z, float u, float v, Direction normal) {
-        void draw(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay, float alpha) {
-            int color = alpha <= 0 ? 0xffffffff : ((int) (alpha * 255) << 24) | 0x00ffffff;
-            buffer.addVertex(pose, x, y, z).setColor(color).setUv(u, v)
-                    .setOverlay(overlay).setLight(light)
+        void draw(PoseStack.Pose pose, VertexConsumer buffer, int light, int overlay, int color) {
+            buffer.addVertex(pose, x, y, z)
+                    .setColor(color)
+                    .setUv(u, v)
+                    .setOverlay(overlay)
+                    .setLight(light)
                     .setNormal(pose, normal.getStepX(), normal.getStepY(), normal.getStepZ());
+        }
+    }
+
+    private record Line(double x1, double y1, double z1, double x2, double y2, double z2) {
+        private static Line of(double x1, double y1, double z1, double x2, double y2, double z2) {
+            if (compare(x1, y1, z1, x2, y2, z2) <= 0) return new Line(x1, y1, z1, x2, y2, z2);
+            return new Line(x2, y2, z2, x1, y1, z1);
+        }
+
+        private static int compare(double x1, double y1, double z1, double x2, double y2, double z2) {
+            int result = Double.compare(x1, x2);
+            if (result == 0) result = Double.compare(y1, y2);
+            if (result == 0) result = Double.compare(z1, z2);
+            return result;
+        }
+
+        void draw(PoseStack.Pose pose, VertexConsumer buffer, int color, BlockPos origin) {
+            buffer.addVertex(pose, (float) (x1 - origin.getX()), (float) (y1 - origin.getY()),
+                            (float) (z1 - origin.getZ()))
+                    .setColor(color);
+            buffer.addVertex(pose, (float) (x2 - origin.getX()), (float) (y2 - origin.getY()),
+                            (float) (z2 - origin.getZ()))
+                    .setColor(color);
         }
     }
 }

@@ -108,10 +108,17 @@ public final class WireChecks {
         level.setBlockAndUpdate(pos, floor);
         var pad = floor.getShape(level, pos).bounds();
         test.assertTrue(pad.getXsize() == 3.0 / 16 && pad.getYsize() == 1.0 / 16, "Wrong isolated dimensions");
+        int[] wireEdges = {0};
+        WireShape.at(floor, level, pos, Direction.DOWN).body()
+                .forAllEdges((x1, y1, z1, x2, y2, z2) -> wireEdges[0]++);
+        test.assertTrue(wireEdges[0] > 0, "Wire body produced no outline edges");
 
         level.setBlockAndUpdate(pos.east().below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos.east(), floor);
         test.assertTrue(floor.getShape(level, pos).bounds().maxX == 1, "Straight run stops short");
+        var wireEntity = (WireEntity) level.getBlockEntity(pos);
+        test.assertTrue(wireEntity.findConnectedNetworkPositions().contains(pos.east()),
+                "Connected straight wire missing from network positions");
 
         level.removeBlock(pos.east(), false);
         level.removeBlock(pos.east().below(), false);
@@ -120,9 +127,13 @@ public final class WireChecks {
         var top = floor.getShape(level, pos).bounds();
         var side = wall.getShape(level, corner).bounds().move(1, -1, 0);
         test.assertTrue(top.maxX == side.minX && side.maxY == top.maxY, "Gap at exposed edge");
+        test.assertTrue(wireEntity.findConnectedNetworkPositions().contains(corner),
+                "Connected convex bend missing from network positions");
 
         level.setBlockAndUpdate(pos.east(), Blocks.STONE.defaultBlockState());
         test.assertTrue(floor.getShape(level, pos).bounds().equals(pad), "Wire crossed a solid obstruction");
+        test.assertTrue(wireEntity.findConnectedNetworkPositions().size() == 1,
+                "Network search crossed a solid obstruction");
         var inside = floor.setValue(MultifaceBlock.getFaceProperty(Direction.EAST), true);
         level.setBlockAndUpdate(pos, inside);
         test.assertTrue(WireShape.at(inside, level, pos, Direction.DOWN).body().bounds().maxX == 1
