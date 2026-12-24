@@ -14,6 +14,7 @@ import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.api.network.iNetworkManager;
+import o41i.uwu.api.source.BlockSource;
 import org.jetbrains.annotations.Nullable;
 
 public final class WireBlock extends MultifaceBlock implements EntityBlock {
@@ -99,8 +100,11 @@ public final class WireBlock extends MultifaceBlock implements EntityBlock {
     protected void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pNeighborBlock, BlockPos pNeighborPos, boolean pMovedByPiston) {
         super.neighborChanged(pState, pLevel, pPos, pNeighborBlock, pNeighborPos, pMovedByPiston);
         var manager = iNetworkManager.get(pLevel);
-        if (manager != null) {
-            manager.onNeighbourUpdated(pLevel, pPos, pState, pNeighborBlock, pNeighborPos, pMovedByPiston);
-        }
+        if (manager == null) return;
+
+        var source = new BlockSource(pLevel, pPos);
+        var neighbour = new BlockSource(pLevel, pNeighborPos);
+        manager.fromSource(source).forEach(network ->
+                network.onNeighbourChanged(source, neighbour, pMovedByPiston));
     }
 }

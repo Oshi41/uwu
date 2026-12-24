@@ -6,7 +6,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "down": "true"
           }
@@ -27,7 +27,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "up": "true"
           }
@@ -48,7 +48,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "north": "true"
           }
@@ -69,7 +69,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "south": "true"
           }
@@ -90,7 +90,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "west": "true"
           }
@@ -111,7 +111,7 @@
       "conditions": [
         {
           "condition": "minecraft:block_state_property",
-          "block": "uwu:item_wire",
+          "block": "uwu:wire",
           "properties": {
             "east": "true"
           }

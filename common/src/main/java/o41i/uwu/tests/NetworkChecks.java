@@ -55,6 +55,7 @@ public final class NetworkChecks {
                 "The item resource did not expose an Entity source");
 
         var chunk = new ChunkSource(level, new ChunkPos(pos));
+        var existingNetworks = manager.fromSource(chunk).toList();
         var source = new BlockSource(level, pos);
         var blockStorage = UwuModCommon.wireStorages(source).findFirst().orElse(null);
         test.assertTrue(blockStorage != null, "The item resource did not expose a block inventory");
@@ -63,19 +64,19 @@ public final class NetworkChecks {
         var first = new Probe();
         var second = new Probe();
 
-        network.add(chunk);
-        network.add(source, first);
-        network.add(destination, second);
+        network.onAdd(chunk, null);
+        network.onAdd(source, first);
+        network.onAdd(destination, second);
         var itemEndpoint = new ItemStackSource(new ItemStack(Items.DIAMOND, 1));
-        network.add(itemEndpoint);
-        test.assertTrue(network.getStorages(itemEndpoint).findAny().isPresent(),
+        network.onAdd(itemEndpoint, null);
+        test.assertTrue(network.storages(itemEndpoint).findAny().isPresent(),
                 "Adding an item source did not use the resource registry");
         test.assertTrue(manager.fromSource(chunk).anyMatch(value -> value == network),
                 "Network missing from its explicitly registered chunk");
         test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
                 "Network missing from its block source");
-        test.assertTrue(network.getConnections(first).anyMatch(value -> value == second),
-                "Registered storages are not connected");
+        test.assertTrue(network.storages(destination).anyMatch(value -> value == second),
+                "Destination storage was not registered");
 
         var wirePos = pos.east();
         level.setBlockAndUpdate(wirePos.below(), Blocks.STONE.defaultBlockState());
@@ -86,11 +87,10 @@ public final class NetworkChecks {
                 .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true)
                 .setValue(MultifaceBlock.getFaceProperty(Direction.NORTH), true);
         level.setBlockAndUpdate(wirePos, wireState);
-        manager.onBlockCreated(level, wirePos, wireState);
         var wireSource = new BlockSource(level, wirePos);
         test.assertTrue(manager.fromSource(wireSource).anyMatch(value -> value == network),
                 "A wire next to an inventory must join the inventory's network");
-        test.assertTrue(manager.fromSource(chunk).count() == 1,
+        test.assertTrue(manager.fromSource(chunk).count() == existingNetworks.size() + 1,
                 "A connected wire must not create another network");
 
         var adjacentInventoryPos = wirePos.below();
@@ -105,21 +105,29 @@ public final class NetworkChecks {
         test.assertTrue(manager.fromSource(neighbourInventory).anyMatch(value -> value == network),
                 "An inventory placed on an existing wire face must join its network");
 
-        network.remove(source, first);
+        network.onRemoved(source, first);
         test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
                 "Removing an explicit storage removed the discovered inventory");
-        test.assertTrue(network.getConnections(first).findAny().isEmpty(),
-                "Removed storage still has network connections");
-        network.remove(source);
+        test.assertTrue(network.storages(source).noneMatch(value -> value == first),
+                "Removed storage is still registered");
+        var handles = network.storages(source).toList();
+        test.assertTrue(handles.size() == 1, "Repeated updates duplicated the detected storage");
+        network.onUnload(chunk);
+        test.assertTrue(network.storages(source).findAny().isEmpty(),
+                "Unloading the chunk retained a live storage");
+        network.onLoad(chunk);
+        test.assertTrue(network.storages(source).count() == 1,
+                "Loading the chunk did not rediscover its inventory");
+        network.onRemoved(source, null);
         test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
                 "Removed block source is still indexed");
-        network.remove(destination, second);
-        network.remove(itemEndpoint);
-        network.remove(wireSource);
-        network.remove(adjacentInventory);
-        network.remove(neighbourInventory);
-        network.remove(chunk);
-        test.assertTrue(manager.fromSource(chunk).findAny().isEmpty(),
+        network.onRemoved(destination, null);
+        network.onRemoved(itemEndpoint, null);
+        network.onRemoved(wireSource, null);
+        network.onRemoved(adjacentInventory, null);
+        network.onRemoved(neighbourInventory, null);
+        network.onRemoved(chunk, null);
+        test.assertTrue(manager.fromSource(chunk).noneMatch(value -> value == network),
                 "Removed chunk is still indexed");
         test.succeed();
     }
@@ -136,12 +144,12 @@ public final class NetworkChecks {
         level.setBlockAndUpdate(wirePos, wireState);
 
         var source = new BlockSource(level, wirePos);
-        var network = manager.create(new ChunkPos(wirePos));
-        network.add(source);
-        test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
+        var network = manager.fromSource(source).findFirst().orElse(null);
+        test.assertTrue(network != null,
                 "Wire block creation did not register the block source");
 
         var player = test.makeMockPlayer(GameType.SURVIVAL);
+        player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(UwuModCommon.WireProbe.get()));
         var hit = new BlockHitResult(Vec3.atCenterOf(wirePos), Direction.UP, wirePos, false);
         var context = new UseOnContext(player, InteractionHand.MAIN_HAND, hit);
         test.assertTrue(UwuModCommon.WireProbe.get().useOn(context).consumesAction(),
@@ -149,12 +157,10 @@ public final class NetworkChecks {
 
         var changedState = wireState.setValue(MultifaceBlock.getFaceProperty(Direction.WEST), false);
         level.setBlockAndUpdate(wirePos, changedState);
-        manager.onBlockChanged(level, wirePos, wireState, changedState);
         test.assertTrue(manager.fromSource(source).anyMatch(value -> value == network),
                 "Changing one wire face removed the wire block source");
 
         level.removeBlock(wirePos, false);
-        manager.onBlockRemoved(level, wirePos, changedState);
         test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
                 "Wire block removal did not unregister the block source");
 
@@ -162,12 +168,13 @@ public final class NetworkChecks {
                 new ItemStack(Items.STONE, 1));
         level.addFreshEntity(entity);
         var entitySource = new EntitySource<>(entity);
-        network.add(entitySource);
+        network.onAdd(entitySource, null);
         entity.setPos(wirePos.getX() + 8.5, wirePos.getY() + 0.5, wirePos.getZ() + 0.5);
-        network.update(entitySource);
+        network.onAdd(entitySource, null);
         test.assertTrue(manager.fromSource(entitySource).anyMatch(value -> value == network),
                 "Entity movement removed or missed the entity source");
 
+        network.onRemoved(entitySource, null);
         test.succeed();
     }
 

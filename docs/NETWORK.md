@@ -97,7 +97,7 @@ Exact block and chunk positions include the dimension. Entity sources resolve ac
 
 ## 7. Network registration
 
-`Network.add(source, storage)` registers a source and a storage handle.
+`iNetwork.onAdd(source, storage)` registers a source and a storage handle. Re-registering a moving entity refreshes its chunk index.
 
 If no storage is supplied:
 
@@ -108,9 +108,9 @@ If no storage is supplied:
 
 The network forbids storage handles for `ChunkSource`. It also prevents a source from being registered in a network owned by another level.
 
-`Network.remove(source, storage)` removes one storage handle. `Network.remove(source)` removes all storage handles and can remove the source itself when no explicit or storage registration remains.
+`onRemoved(source, storage)` removes one handle. Passing null removes the source and all of its handles.
 
-Dirty sources are copied into `dirty()` when their membership or storage set changes. Saving clears the dirty set and marks the saved data clean.
+Iterate over the network to visit its registered sources. The iterator is read-only. Copy the sources before making changes during iteration. `storages(source)` returns a snapshot of the manually supplied and discovered handles for one source.
 
 ## 8. Manager indexes
 
@@ -123,36 +123,34 @@ Dirty sources are copied into `dirty()` when their membership or storage set cha
 
 Block and entity registrations also contribute a chunk reference. `chunkReferences` counts references so chunk membership is retained until the final network leaves or removes that chunk.
 
-Queries are available through `iNetworkManager.fromSource(source)` and return live stream views. Server code must copy collections before mutating indexes in a loop.
+Queries are available through `iNetworkManager.fromSource(source)` and return snapshot streams, so callbacks can update the indexes during dispatch.
 
 ## 9. Block event lifecycle
 
-The `ServerLevelMixin` intercepts `onBlockStateChange` and calls `NetworkManager.onBlockChanged`.
+The `ServerLevelMixin` intercepts `onBlockStateChange` and asks the level manager to route the change to `iNetwork.onBlockChanged` for each indexed network.
 
 When a wire block is created:
 
 1. Existing membership for the block position is checked.
 2. An adjacent network is selected if one is connected.
 3. A new network is created when no adjacent network exists.
-4. Inventory storage is discovered on wire faces.
+4. Inventory storage is discovered at adjacent block entities.
 
 When an inventory block is created, the manager looks for an adjacent wire network and registers the inventory source.
 
 When a block is removed, the network removes every source registered at that block position.
 
-Neighbor updates are currently not used to mutate membership. Reachability is derived from the live wire block state as needed.
+`WireBlock` forwards neighbor changes to `onNeighbourChanged` for each network at the wire. Refreshing a neighboring inventory replaces discovered handles and preserves separately registered handles.
 
 ## 10. Chunk lifecycle
 
-The `ChunkMapMixin` reports FULL chunk state changes to the manager. Loading and unloading callbacks are implemented but do not currently alter persisted registrations.
-
-Membership remains available in `SavedData`; block and chunk indexes are rebuilt through the current level and persisted source data.
+`ChunkMapMixin` dispatches `onLoad` at FULL or higher and `onUnload` below FULL for each network indexed by the chunk. Unloading clears live block handles while keeping source membership. Loading rediscovers storage for the chunk's registered non-explicit blocks. Callers must supply custom handles again after unloading.
 
 The WireRoutes implementation has no explicit chunk-availability loading mechanism. It only receives block-state lookups and treats an unavailable or closed block as non-air.
 
 ## 11. Reachability algorithm
 
-The network API is not currently route-aware. `Network.getConnections(from)` returns every storage registered in the network except `from`.
+The network API exposes storage by source. It does not expose routes.
 
 `WireRoutes` is a separate routing primitive. It is implemented but is not called by the current `Network` or `NetworkManager` implementation.
 

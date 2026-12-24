@@ -52,43 +52,43 @@ class NetworkIndexTest {
         var second = new BlockSource(null, new BlockPos(-18, 64, 48));
         var chunk = new ChunkSource(null, new ChunkPos(-2, 3));
 
-        network.add(first, storage);
-        network.add(second, storage);
+        network.onAdd(first, storage);
+        network.onAdd(second, storage);
         assertTrue(manager.fromSource(first).anyMatch(value -> value == network));
         assertTrue(manager.fromSource(chunk).anyMatch(value -> value == network));
 
-        network.remove(first, storage);
+        network.onRemoved(first, storage);
         assertTrue(manager.fromSource(first).findAny().isEmpty());
         assertTrue(manager.fromSource(chunk).anyMatch(value -> value == network));
 
-        network.remove(second, storage);
+        network.onRemoved(second, storage);
         assertTrue(manager.fromSource(chunk).findAny().isEmpty());
     }
 
     @Test
     void itemRegistrationsAreIndexedAndRemovedWithTheirNetworkNode() {
         var source = new ItemStackSource(new ItemStack(Items.STONE));
-        network.add(source, storage);
+        network.onAdd(source, storage);
 
         assertTrue(manager.fromSource(source).anyMatch(value -> value == network));
-        assertEquals(List.of(storage), network.getStorages(source).toList());
+        assertEquals(List.of(storage), network.storages(source).toList());
 
-        network.remove(source, storage);
+        network.onRemoved(source, storage);
         assertTrue(manager.fromSource(source).findAny().isEmpty());
-        assertTrue(network.getStorages(source).findAny().isEmpty());
+        assertTrue(network.storages(source).findAny().isEmpty());
     }
 
     @Test
     void managerKeepsSharedSourceUntilEveryNetworkRemovesIt() {
         var source = new BlockSource(null, new BlockPos(4, 64, 8));
         var other = new Network(manager, new NetworkKey(new ChunkPos(0, 0), 43));
-        network.add(source, storage);
-        other.add(source, storage);
+        network.onAdd(source, storage);
+        other.onAdd(source, storage);
 
         assertEquals(2, manager.fromSource(source).count());
-        network.remove(source, storage);
+        network.onRemoved(source, storage);
         assertTrue(manager.fromSource(source).anyMatch(value -> value == other));
-        other.remove(source, storage);
+        other.onRemoved(source, storage);
         assertTrue(manager.fromSource(source).findAny().isEmpty());
     }
 
@@ -96,29 +96,28 @@ class NetworkIndexTest {
     void persistedSourcesRebuildManagerIndexesWithoutPersistingStorageHandles() {
         var source = new BlockSource(null, new BlockPos(-17, 64, 48));
         var chunk = new ChunkSource(null, new ChunkPos(-2, 3));
-        network.add(source, storage);
-        network.add(chunk);
+        network.onAdd(source, storage);
+        network.onAdd(chunk, null);
         var data = new CompoundTag();
         network.saveAdditional(data, null);
 
         var restored = new Network(manager, new NetworkKey());
         restored.loadAdditional(data, null);
         assertEquals(network.id(), restored.id());
-        assertSame(restored, manager.fromName(network.id()));
         assertTrue(manager.fromSource(source).anyMatch(value -> value == restored));
         assertTrue(manager.fromSource(chunk).anyMatch(value -> value == restored));
-        assertTrue(restored.getStorages(source).findAny().isEmpty());
+        assertTrue(restored.storages(source).findAny().isEmpty());
 
-        restored.remove(source);
+        restored.onRemoved(source, null);
         assertTrue(manager.fromSource(source).anyMatch(value -> value == network));
-        network.remove(source, storage);
+        network.onRemoved(source, storage);
     }
 
     @Test
     void unsupportedRegistrationsFailWithoutChangingIndexes() {
-        assertThrows(IllegalArgumentException.class, () -> network.add(null, storage));
+        assertThrows(IllegalArgumentException.class, () -> network.onAdd(null, storage));
         assertThrows(IllegalArgumentException.class,
-                () -> network.add(new ChunkSource(null, new ChunkPos(0, 0)), storage));
+                () -> network.onAdd(new ChunkSource(null, new ChunkPos(0, 0)), storage));
 
         var unsupported = new iSource<Object>() {
             @Override public int hashCode() { return 1; }
@@ -126,22 +125,22 @@ class NetworkIndexTest {
             @Override public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {}
             @Override public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {}
         };
-        assertThrows(IllegalArgumentException.class, () -> network.add(unsupported, storage));
-        assertTrue(network.getAllNodes().findAny().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> network.onAdd(unsupported, storage));
+        assertFalse(network.iterator().hasNext());
     }
 
     @Test
     void partialStorageRemovalKeepsTheSourceAndOtherHandles() {
         var source = new BlockSource(null, new BlockPos(4, 64, 8));
         var second = new Storage();
-        network.add(source, storage);
-        network.add(source, second);
+        network.onAdd(source, storage);
+        network.onAdd(source, second);
 
-        network.remove(source, storage);
+        network.onRemoved(source, storage);
 
         assertTrue(manager.fromSource(source).anyMatch(value -> value == network));
-        assertEquals(List.of(second), network.getStorages(source).toList());
-        network.remove(source);
+        assertEquals(List.of(second), network.storages(source).toList());
+        network.onRemoved(source, null);
         assertTrue(manager.fromSource(source).findAny().isEmpty());
     }
 
@@ -151,18 +150,19 @@ class NetworkIndexTest {
         var itemStorage = new Storage(UwuResource.ITEM);
         var fluidStorage = new Storage(UwuResource.FLUID);
 
-        network.add(source, itemStorage, fluidStorage);
+        network.onAdd(source, itemStorage);
+        network.onAdd(source, fluidStorage);
 
         assertEquals(List.of(itemStorage),
-                network.getStorages(source, UwuResource.ITEM).toList());
+                network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resourceId())).toList());
         assertEquals(List.of(fluidStorage),
-                network.getStorages(source, UwuResource.FLUID).toList());
-        assertEquals(2, network.getStorages(source).count());
+                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resourceId())).toList());
+        assertEquals(2, network.storages(source).count());
 
-        network.remove(source, itemStorage);
-        assertTrue(network.getStorages(source, UwuResource.ITEM).findAny().isEmpty());
+        network.onRemoved(source, itemStorage);
+        assertTrue(network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resourceId())).findAny().isEmpty());
         assertEquals(List.of(fluidStorage),
-                network.getStorages(source, UwuResource.FLUID).toList());
+                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resourceId())).toList());
     }
 
     @Test
@@ -170,13 +170,13 @@ class NetworkIndexTest {
         var entity = new ItemEntity(EntityType.ITEM, null);
         entity.setPos(12, 64, 4);
         var source = new EntitySource<>(entity);
-        network.add(source, storage);
+        network.onAdd(source, storage);
 
         var oldChunk = new ChunkSource(null, entity.chunkPosition());
         assertTrue(manager.fromSource(oldChunk).anyMatch(value -> value == network));
 
         entity.setPos(256, 64, 4);
-        network.update(source);
+        network.onAdd(source, storage);
 
         var newChunk = new ChunkSource(null, entity.chunkPosition());
         assertFalse(oldChunk.equals(newChunk));
@@ -186,13 +186,33 @@ class NetworkIndexTest {
     }
 
     @Test
+    void unloadingOnlyReleasesHandlesInTheAffectedChunk() {
+        var local = new BlockSource(null, new BlockPos(-17, 64, 48));
+        var remote = new BlockSource(null, new BlockPos(-16, 64, 48));
+        var chunk = new ChunkSource(null, new ChunkPos(-2, 3));
+        network.onAdd(local, storage);
+        network.onAdd(remote, storage);
+
+        network.onUnload(chunk);
+        assertTrue(network.storages(local).findAny().isEmpty());
+        assertEquals(List.of(storage), network.storages(remote).toList());
+        assertEquals(List.of(network), manager.fromSource(chunk).toList());
+        network.onLoad(chunk);
+        assertEquals(List.of(network), manager.fromSource(local).toList());
+        network.onRemoved(local, null);
+        assertTrue(manager.fromSource(chunk).findAny().isEmpty());
+    }
+
+    @Test
     void publicCollectionViewsCannotBeMutated() {
         var source = new BlockSource(null, new BlockPos(4, 64, 8));
-        network.add(source, storage);
+        network.onAdd(source, storage);
 
-        assertThrows(UnsupportedOperationException.class, () -> network.dirty().clear());
-        assertThrows(UnsupportedOperationException.class, () -> network.getAllNodes().toList().clear());
-        assertThrows(UnsupportedOperationException.class, () -> network.getStorages(source).toList().clear());
+        var iterator = network.iterator();
+        assertSame(source, iterator.next());
+        assertThrows(UnsupportedOperationException.class, iterator::remove);
+        assertFalse(iterator.hasNext());
+        assertThrows(UnsupportedOperationException.class, () -> network.storages(source).toList().clear());
     }
 
     private static final class Storage implements iUniStorage<Object> {

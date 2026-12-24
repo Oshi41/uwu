@@ -32,6 +32,10 @@ public class BlockSource extends iSource<ExactBlockPos> {
         this._ref.with(new ExactBlockPos());
     }
 
+    public ChunkSource asChunkSource() {
+        return new ChunkSource(this.get().level(), this.get());
+    }
+
     @Override
     public int hashCode() {
         return this.get().hashCode();

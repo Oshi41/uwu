@@ -31,7 +31,8 @@ public final class WireProbeItem extends Item {
             return InteractionResult.PASS;
         }
 
-        long nodes = network.getAllNodes().count();
+        int nodes = 0;
+        for (var ignored : network) nodes++;
         context.getPlayer().displayClientMessage(
                 Component.translatable("message.uwu.wire_probe.network",
                         network.id().name(), nodes),

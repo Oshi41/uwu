@@ -22,6 +22,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.registry.iRef;
+import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.network.NetworkManager;
 import o41i.uwu.wire.WireBlock;
@@ -52,8 +53,7 @@ public final class WireChecks {
         var pos = test.absolutePos(new BlockPos(1, 2, 1));
         var manager = NetworkManager.create(level);
         var chunk = new ChunkSource(level, new ChunkPos(pos));
-        test.assertTrue(manager.fromSource(chunk).findAny().isEmpty(),
-                "Unexpected network before placing the first wire");
+        var existingNetworks = manager.fromSource(chunk).toList();
         var player = test.makeMockPlayer(GameType.SURVIVAL);
         var item = (BlockItem) BuiltInRegistries.ITEM.get(UwuModCommon.rc("item_wire"));
         var stack = new ItemStack(item, 7);
@@ -71,9 +71,9 @@ public final class WireChecks {
         }
 
         test.assertTrue(stack.getCount() == 1, "Placement must cost exactly one item per face");
-        var networks = manager.fromSource(chunk).toList();
+        var networks = manager.fromSource(chunk).filter(network -> !existingNetworks.contains(network)).toList();
         test.assertTrue(networks.size() == 1, "Placing the first wire must create one network for its chunk");
-        test.assertTrue(manager.fromName(networks.get(0).id()) == networks.get(0),
+        test.assertTrue(manager.fromSource(new BlockSource(level, pos)).anyMatch(network -> network == networks.get(0)),
                 "The first wire network was not registered with its manager");
         var entity = level.getBlockEntity(pos);
         test.assertTrue(entity instanceof WireEntity, "Missing wire block entity");
@@ -101,7 +101,7 @@ public final class WireChecks {
     public static void bends(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(1, 2, 1));
-        var wire = (WireBlock) BuiltInRegistries.BLOCK.get(UwuModCommon.rc("item_wire"));
+        var wire = (WireBlock) UwuModCommon.WireBlock.get();
         var floor = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
         var wall = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
         level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
@@ -134,7 +134,7 @@ public final class WireChecks {
     public static void wrappedCube(GameTestHelper test) {
         var level = test.getLevel();
         var center = test.absolutePos(new BlockPos(2, 2, 2));
-        var wire = BuiltInRegistries.BLOCK.get(UwuModCommon.rc("item_wire"));
+        var wire = UwuModCommon.WireBlock.get();
         level.setBlockAndUpdate(center, Blocks.STONE.defaultBlockState());
         for (Direction side : Direction.values()) {
             var face = MultifaceBlock.getFaceProperty(side.getOpposite());

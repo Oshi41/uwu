@@ -5,6 +5,7 @@ import net.minecraft.server.level.FullChunkStatus;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import o41i.uwu.api.network.iNetworkManager;
+import o41i.uwu.api.source.ChunkSource;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,10 +25,11 @@ abstract class ChunkMapMixin {
         if (manager == null)
             return;
 
-        if (status.isOrAfter(FullChunkStatus.FULL)) {
-            manager.onChunkLoaded(level, pos);
-        } else {
-            manager.onChunkUnloaded(level, pos);
-        }
+        var source = new ChunkSource(level, pos);
+        var loaded = status.isOrAfter(FullChunkStatus.FULL);
+        manager.fromSource(source).forEach(network -> {
+            if (loaded) network.onLoad(source);
+            else network.onUnload(source);
+        });
     }
 }
