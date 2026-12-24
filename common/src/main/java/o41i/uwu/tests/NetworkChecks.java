@@ -188,6 +188,14 @@ public final class NetworkChecks {
         test.assertTrue(!west.iterator().hasNext() && !north.iterator().hasNext(), "Absorbed networks retained nodes");
         test.assertTrue(manager.fromSource(ceiling).noneMatch(network -> network == east),
                 "The bridge joined a disconnected ceiling wire");
+
+        var restoredWire = new BlockSource(level, arms.getFirst());
+        east.onRemoved(restoredWire, null);
+        test.assertTrue(manager.fromSource(restoredWire).findAny().isEmpty(),
+                "Test setup did not remove the indexed wire source");
+        manager.onChunkLoaded(new ChunkPos(arms.getFirst()));
+        test.assertTrue(manager.fromSource(restoredWire).toList().equals(List.of(east)),
+                "Chunk loading did not restore and merge a touching wire source");
         test.succeed();
     }
 

@@ -15,6 +15,7 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.saveddata.SavedData;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.network.NetworkKey;
@@ -118,6 +119,38 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
         }
         for (var network : affected) network.onBlockChanged(source, before, after);
+    }
+
+    public void onChunkLoaded(ChunkPos pos) {
+        var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
+        if (chunk == null) return;
+
+        var wires = new LinkedHashSet<BlockPos>();
+        int minX = pos.getMinBlockX();
+        int maxX = pos.getMaxBlockX();
+        int minZ = pos.getMinBlockZ();
+        int maxZ = pos.getMaxBlockZ();
+        for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
+            BlockPos blockPos = blockEntity.getBlockPos();
+            BlockState state = loadedState(blockPos);
+            if (state != null && Network.isWire(state)) {
+                wires.add(blockPos.immutable());
+                continue;
+            }
+            for (Direction direction : Direction.values()) {
+                BlockPos neighbour = blockPos.relative(direction);
+                if (neighbour.getX() >= minX && neighbour.getX() <= maxX
+                        && neighbour.getZ() >= minZ && neighbour.getZ() <= maxZ) continue;
+                BlockState neighbourState = loadedState(neighbour);
+                if (neighbourState != null && Network.isWire(neighbourState))
+                    wires.add(neighbour.immutable());
+            }
+        }
+
+        for (BlockPos wirePos : wires) {
+            BlockState state = loadedState(wirePos);
+            if (state != null && Network.isWire(state)) onBlockChanged(wirePos, state, state);
+        }
     }
 
     private iNetwork wireNetwork(BlockPos pos, BlockSource source, BlockState state) {

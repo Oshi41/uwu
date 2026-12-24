@@ -2,6 +2,7 @@ package o41i.uwu.api.network;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.data.iNBT;
@@ -17,6 +18,7 @@ public interface iNetworkManager extends iNBT {
     iNetwork create(BlockPos pos);
 
     @Nullable BlockState loadedState(BlockPos pos);
+    void onChunkLoaded(ChunkPos pos);
     MinecraftServer server();
 
     interface iNetworkManagerOwner {

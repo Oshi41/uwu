@@ -29,6 +29,8 @@ import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
+import java.util.HashSet;
+
 /** Shared server-side GameTest scenarios for all three loaders. */
 public final class WireChecks {
     private WireChecks() {}
@@ -139,6 +141,21 @@ public final class WireChecks {
         test.assertTrue(WireShape.at(inside, level, pos, Direction.DOWN).body().bounds().maxX == 1
                 && WireShape.at(inside, level, pos, Direction.EAST).body().bounds().minY == 0,
                 "Inside corner did not join");
+
+        var ringOrigin = pos.offset(2, 0, 2);
+        var ring = new HashSet<BlockPos>();
+        for (int x = 0; x < 3; x++) {
+            for (int z = 0; z < 3; z++) {
+                if (x != 0 && x != 2 && z != 0 && z != 2) continue;
+                var ringPos = ringOrigin.offset(x, 0, z);
+                level.setBlockAndUpdate(ringPos.below(), Blocks.STONE.defaultBlockState());
+                level.setBlockAndUpdate(ringPos, floor);
+                ring.add(ringPos);
+            }
+        }
+        var ringEntity = (WireEntity) level.getBlockEntity(ringOrigin);
+        test.assertTrue(ringEntity.findConnectedNetworkPositions().equals(ring),
+                "Loop traversal missed wire positions or failed to terminate");
         test.succeed();
     }
 

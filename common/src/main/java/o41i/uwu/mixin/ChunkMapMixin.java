@@ -27,6 +27,7 @@ abstract class ChunkMapMixin {
 
         var source = new ChunkSource(level, pos);
         var loaded = status.isOrAfter(FullChunkStatus.FULL);
+        if (loaded) manager.onChunkLoaded(pos);
         manager.fromSource(source).forEach(network -> {
             if (loaded) network.onLoad(source);
             else network.onUnload(source);
