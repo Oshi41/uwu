@@ -1,8 +1,10 @@
 package o41i.uwu;
 
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.Item;
@@ -51,6 +53,9 @@ public final class UwuModCommon {
     public static final iRef<BlockEntityType<? extends WireEntity>> WireBlockEntity = BlockEntity.ref(WireBlock.id());
     public static final iRef<CreativeModeTab> CreativeTab = TabsRegistry.ref(rc("uwu"));
     public static final iRef<iWireResource<ItemStack>> ItemResource = WireResourcesRegistry.ref(rc("item"));
+
+    public static final TagKey<Item> NetworkSetupItems = TagKey.create(Registries.ITEM, rc("network_setup_items"));
+    public static final TagKey<Block> WireBlocks = TagKey.create(Registries.BLOCK, rc("wires"));
 
     public static final UwuConfig CONFIG = new UwuConfig();
 

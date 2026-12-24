@@ -24,7 +24,6 @@ import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.*;
-import o41i.uwu.wire.WireBlock;
 
 import java.util.Collection;
 import java.util.HashMap;
@@ -205,7 +204,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         requireServerThread();
         if (level != this.level) return;
 
-        if (state.getBlock() instanceof WireBlock) {
+        if (state.is(UwuModCommon.WireBlocks)) {
             var source = new BlockSource(level, pos);
             var network = fromSource(source).findFirst().orElseGet(() -> adjacentNetwork(level, pos, state));
             if (network == null) network = createNew(new ChunkPos(pos));
@@ -233,7 +232,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         requireServerThread();
         if (level != this.level) return;
 
-        if (oldState.getBlock() instanceof WireBlock && newState.getBlock() instanceof WireBlock) {
+        if (oldState.is(UwuModCommon.WireBlocks) && newState.is(UwuModCommon.WireBlocks)) {
             for (var direction : Direction.values()) {
                 if (MultifaceBlock.hasFace(oldState, direction)
                         && !MultifaceBlock.hasFace(newState, direction)) {
@@ -258,22 +257,22 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     private iNetwork adjacentNetwork(Level level, BlockPos pos, BlockState state) {
-        boolean wire = state.getBlock() instanceof WireBlock;
+        boolean wire = state.is(UwuModCommon.WireBlocks);
         for (var direction : Direction.values()) {
             var adjacent = pos.relative(direction);
             var adjacentState = level.getBlockState(adjacent);
             boolean touchesNetwork = wire
-                    ? adjacentState.getBlock() instanceof WireBlock
+                    ? adjacentState.is(UwuModCommon.WireBlocks)
                             ? wiresConnect(state, adjacentState, direction)
                             : MultifaceBlock.hasFace(state, direction)
-                    : adjacentState.getBlock() instanceof WireBlock
+                    : adjacentState.is(UwuModCommon.WireBlocks)
                             && MultifaceBlock.hasFace(adjacentState, direction.getOpposite());
             if (!touchesNetwork) continue;
 
             var network = fromSource(new BlockSource(level, adjacent)).findFirst().orElse(null);
             if (network != null) return network;
 
-            if (adjacentState.getBlock() instanceof WireBlock) {
+            if (adjacentState.is(UwuModCommon.WireBlocks)) {
                 network = fromSource(new ChunkSource(level, adjacent)).findFirst().orElse(null);
                 if (network != null) return network;
             }

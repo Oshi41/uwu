@@ -7,6 +7,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
@@ -21,6 +22,9 @@ public final class WireProbeItem extends Item {
         Level level = context.getLevel();
         if (level.isClientSide()) return InteractionResult.SUCCESS;
         if (context.getPlayer() == null) return InteractionResult.PASS;
+        if (!context.getItemInHand().is(UwuModCommon.NetworkSetupItems)) {
+            return InteractionResult.PASS;
+        }
 
         iNetwork network = findNetwork(level, context.getClickedPos());
         if (network == null) {

@@ -32,8 +32,8 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
                        int light, int overlay) {
         var player = Minecraft.getInstance().player;
         boolean probeHeld = player != null
-                && (player.getMainHandItem().is(UwuModCommon.WireProbe.get())
-                || player.getOffhandItem().is(UwuModCommon.WireProbe.get()));
+                && (player.getMainHandItem().is(UwuModCommon.NetworkSetupItems)
+                || player.getOffhandItem().is(UwuModCommon.NetworkSetupItems));
         float alpha = 0.0f;
         if (probeHeld) {
             float distance = (float) Math.sqrt(player.distanceToSqr(wire.getBlockPos().getCenter()));

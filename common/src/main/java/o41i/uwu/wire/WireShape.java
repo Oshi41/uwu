@@ -67,7 +67,9 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     }
 
     private static boolean connected(BlockState state, BlockState other, Direction face) {
-        return other.is(state.getBlock()) && MultifaceBlock.hasFace(other, face);
+        return state.is(o41i.uwu.UwuModCommon.WireBlocks)
+                && other.is(o41i.uwu.UwuModCommon.WireBlocks)
+                && MultifaceBlock.hasFace(other, face);
     }
 
     private record Layout(Direction face, End forward, End back, End right, End left) {
