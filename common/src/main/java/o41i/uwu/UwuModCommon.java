@@ -9,16 +9,17 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntityType;
-import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.iUniStorage;
+import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.source.iSource;
 import o41i.uwu.api.transfer.iWireResource;
+import o41i.uwu.config.UwuConfig;
+import o41i.uwu.item.WireProbeItem;
 import o41i.uwu.registry.UwuRegistry;
 import o41i.uwu.services.iPlatform;
 import o41i.uwu.transfer.ItemWireResource;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireEntity;
-import o41i.uwu.item.WireProbeItem;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -27,12 +28,13 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 public final class UwuModCommon {
-    public static final String MOD_ID = "uwu";
-    public static final String EMPTY_STRUCTURE = MOD_ID + ":empty";
-    public static final Logger LOG = LoggerFactory.getLogger(MOD_ID);
     public static final iPlatform Platform = ServiceLoader.load(iPlatform.class)
             .findFirst()
             .orElseThrow(() -> new IllegalStateException("Missing platform service"));
+
+    public static final String MOD_ID = "uwu";
+    public static final Logger LOG = LoggerFactory.getLogger(MOD_ID);
+    public static final String EMPTY_STRUCTURE = MOD_ID + ":empty";
     public static ResourceLocation rc(String id) {
         return ResourceLocation.fromNamespaceAndPath(MOD_ID, id);
     }
@@ -50,6 +52,8 @@ public final class UwuModCommon {
     public static final iRef<CreativeModeTab> CreativeTab = TabsRegistry.ref(rc("uwu"));
     public static final iRef<iWireResource<ItemStack>> ItemResource = WireResourcesRegistry.ref(rc("item"));
 
+    public static final UwuConfig CONFIG = new UwuConfig();
+
     public static Stream<iUniStorage<?>> wireStorages(iSource<?> source) {
         var storages = Stream.<iUniStorage<?>>builder();
         for (var id : Set.copyOf(WireResourcesRegistry.ids())) {
@@ -63,6 +67,7 @@ public final class UwuModCommon {
 
     public static void init() {
         LOG.debug("[{}] mod initializing, mod loader {}", MOD_ID, Platform.platform());
+        CONFIG.load();
         ItemResource.register(ItemWireResource::new);
         WireBlock.register(WireBlock::new);
         ItemWire.register(() -> new BlockItem(WireBlock.get(), new Item.Properties()));

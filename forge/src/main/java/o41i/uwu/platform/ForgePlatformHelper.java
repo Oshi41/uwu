@@ -8,7 +8,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.capabilities.ForgeCapabilities;
 import net.minecraftforge.items.IItemHandler;
 import net.minecraftforge.fml.ModList;
+import net.minecraftforge.fml.event.config.ModConfigEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
+import net.minecraftforge.fml.loading.FMLPaths;
 import o41i.uwu.events.CreateRegistryEvent;
 import o41i.uwu.events.RegisterItemEvent;
 import o41i.uwu.api.iUniStorage;
@@ -19,9 +21,22 @@ import o41i.uwu.cap.ForgeItemStorage;
 import o41i.uwu.services.iPlatform;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.function.Supplier;
 
 public class ForgePlatformHelper implements iPlatform {
+    @Override
+    public Path configDirectory() {
+        return FMLPaths.CONFIGDIR.get();
+    }
+
+    @Override
+    public void registerConfigReloadListener(Runnable listener) {
+        FMLJavaModLoadingContext.get().getModEventBus().addListener((ModConfigEvent.Reloading event) -> {
+            if (event.getConfig().getModId().equals(o41i.uwu.UwuModCommon.MOD_ID)) listener.run();
+        });
+    }
+
     @Override
     public CreativeModeTab.Builder creativeTabBuilder() {
         return CreativeModeTab.builder();

@@ -3,5 +3,12 @@
   "item.uwu.wire_probe": "Wire Probe",
   "message.uwu.wire_probe.no_network": "No network found",
   "message.uwu.wire_probe.network": "Network %s, %s nodes",
-  "itemGroup.uwu.main": "uWu"
+  "config.uwu.common.section": "Common settings",
+  "config.uwu.common.enable-item-wire": "Enable item wires",
+  "config.uwu.common.enable-fluid-wire": "Enable fluid wires",
+  "config.uwu.common.enable-energy-wire": "Enable energy wires",
+  "config.uwu.client.section": "Client settings",
+  "config.uwu.client.wire-probe-range": "Wire Probe range",
+  "itemGroup.uwu.main": "uWu",
+  "config.uwu.common.compat-mana": "Enable Botania mana compatibility"
 }

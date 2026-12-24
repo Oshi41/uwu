@@ -9,9 +9,13 @@ import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.function.Supplier;
 
 public interface iPlatform {
+    Path configDirectory();
+
+    void registerConfigReloadListener(Runnable listener);
 
     String platform();
 

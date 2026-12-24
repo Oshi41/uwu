@@ -17,9 +17,20 @@ import o41i.uwu.cap.FabricItemStorage;
 import o41i.uwu.services.iPlatform;
 import org.jetbrains.annotations.Nullable;
 
+import java.nio.file.Path;
 import java.util.function.Supplier;
 
 public class FabricPlatformHelper implements iPlatform {
+
+    @Override
+    public Path configDirectory() {
+        return FabricLoader.getInstance().getConfigDir();
+    }
+
+    @Override
+    public void registerConfigReloadListener(Runnable listener) {
+        UwuModCommon.LOG.warn("Fabric does not support mod configuration reload");
+    }
 
     @Override
     public CreativeModeTab.Builder creativeTabBuilder() {
@@ -39,13 +50,14 @@ public class FabricPlatformHelper implements iPlatform {
     @Override
     public <T, V extends T> Supplier<V> register(Supplier<Registry<T>> registry, ResourceLocation id, Supplier<V> createInstance) {
         V value = Registry.register(registry.get(), id, createInstance.get());
+        UwuModCommon.LOG.debug("Registered entity {} {}", registry.get(), id);
         return () -> value;
     }
 
     @Override
     public <T> Supplier<Registry<T>> createRegistry(ResourceKey<? extends Registry<T>> key) {
         var registry = FabricRegistryBuilder.createSimple((ResourceKey<Registry<T>>) key).buildAndRegister();
-        UwuModCommon.LOG.info("Registered registry {}", key);
+        UwuModCommon.LOG.debug("Registered registry {}", key);
         return () -> registry;
     }
 

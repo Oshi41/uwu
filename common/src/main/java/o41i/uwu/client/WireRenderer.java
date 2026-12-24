@@ -23,8 +23,6 @@ import java.util.Map;
 public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     private static final ResourceLocation TEXTURE =
             UwuModCommon.rc("textures/block/item_wire.png");
-    private static final float PROBE_RANGE = 32.0f;
-
     private final Map<WireShape, Vertex[]> meshes = new IdentityHashMap<>();
 
     public WireRenderer(BlockEntityRendererProvider.Context context) {}
@@ -39,7 +37,7 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         float alpha = 0.0f;
         if (probeHeld) {
             float distance = (float) Math.sqrt(player.distanceToSqr(wire.getBlockPos().getCenter()));
-            alpha = Math.max(0.0f, 1.0f - distance / PROBE_RANGE);
+            alpha = Math.max(0.0f, 1.0f - distance / UwuModCommon.CONFIG.wireProbRange.get());
         }
         VertexConsumer vertices = buffers.getBuffer(probeHeld
                 ? RenderType.entityTranslucent(TEXTURE)
