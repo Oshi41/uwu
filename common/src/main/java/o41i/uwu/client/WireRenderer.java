@@ -13,19 +13,22 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
-import o41i.uwu.wire.WireEntity;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.wire.WireShape;
 
 import java.util.*;
 
-public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
+public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implements BlockEntityRenderer<T> {
 
     private static final ResourceLocation TEXTURE =
             UwuModCommon.rc("textures/block/item_wire.png");
+    private static final ResourceLocation FLUID_TEXTURE =
+            UwuModCommon.rc("textures/block/fluid_wire.png");
     private static final int NORMAL_COLOR = 0xFFFFFFFF;
     private static final RenderType XRAY_LINES = new RenderType(
             "uwu:wire_network_xray",
@@ -67,18 +70,18 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         return List.copyOf(lines);
     }
 
+    private static boolean isOutlineAnchor(BlockEntity wire) {
+        return wire.getBlockPos().equals(WireNetworkHighlight.target());
+    }
+
     @Override
-    public boolean shouldRenderOffScreen(WireEntity blockEntity) {
+    public boolean shouldRenderOffScreen(T blockEntity) {
         return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRenderOffScreen(blockEntity);
     }
 
     @Override
-    public boolean shouldRender(WireEntity blockEntity, Vec3 cameraPos) {
+    public boolean shouldRender(T blockEntity, Vec3 cameraPos) {
         return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRender(blockEntity, cameraPos);
-    }
-
-    private static boolean isOutlineAnchor(WireEntity wire) {
-        return wire.getBlockPos().equals(WireNetworkHighlight.target());
     }
 
     // ========== baking (unchanged) ==========
@@ -112,15 +115,38 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     }
 
     @Override
-    public void render(WireEntity wire, float partialTick, PoseStack pose,
+    public void render(T wire, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
-        VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
-        for (WireShape part : wire.visibleParts()) {
-            for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
-                v.draw(pose.last(), vertices, light, overlay, NORMAL_COLOR);
+        var resourcesByFace = new EnumMap<Direction, List<ResourceLocation>>(Direction.class);
+        var resources = new ArrayList<>(wire.wireResources());
+        resources.sort(Comparator.comparing(ResourceLocation::toString));
+        for (var resource : resources) {
+            for (var face : wire.wireFaces(resource)) {
+                resourcesByFace.computeIfAbsent(face, ignored -> new ArrayList<>()).add(resource);
             }
         }
-
+        for (WireShape part : wire.visibleParts()) {
+            var faceResources = resourcesByFace.getOrDefault(part.face(), List.of());
+            for (int lane = 0; lane < faceResources.size(); lane++) {
+                var resource = UwuModCommon.WireResourcesRegistry.get(faceResources.get(lane));
+                boolean fluid = faceResources.get(lane).equals(UwuModCommon.FluidResource.id());
+                int color = resource == null || fluid || faceResources.get(lane).equals(UwuModCommon.ItemResource.id())
+                        ? NORMAL_COLOR : 0xFF000000 | (resource.color() & 0xFFFFFF);
+                VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(fluid ? FLUID_TEXTURE : TEXTURE));
+                pose.pushPose();
+                Direction.Axis axis = right(part.face().getOpposite()).getAxis();
+                float scale = 1.0F / faceResources.size();
+                float offset = lane * scale;
+                pose.translate(axis == Direction.Axis.X ? offset : 0, axis == Direction.Axis.Y ? offset : 0,
+                        axis == Direction.Axis.Z ? offset : 0);
+                pose.scale(axis == Direction.Axis.X ? scale : 1, axis == Direction.Axis.Y ? scale : 1,
+                        axis == Direction.Axis.Z ? scale : 1);
+                for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
+                    v.draw(pose.last(), vertices, light, overlay, color);
+                }
+                pose.popPose();
+            }
+        }
         if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {
             long revision = WireNetworkHighlight.revision();
             if (revision != outlineRevision) {

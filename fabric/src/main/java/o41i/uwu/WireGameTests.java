@@ -43,6 +43,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void visiblePartsCache(GameTestHelper helper) {
+        WireChecks.visiblePartsCache(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void wrappedCube(GameTestHelper helper) {
         WireChecks.wrappedCube(helper);
     }

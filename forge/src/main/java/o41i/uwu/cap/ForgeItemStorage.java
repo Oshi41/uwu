@@ -3,7 +3,7 @@ package o41i.uwu.cap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.items.IItemHandler;
 import o41i.uwu.transfer.ItemSlotAccess;
-import o41i.uwu.transfer.ItemStackStorage;
+import o41i.uwu.transfer.item.ItemStackStorage;
 
 public final class ForgeItemStorage extends ItemStackStorage {
     public ForgeItemStorage(IItemHandler handler) {

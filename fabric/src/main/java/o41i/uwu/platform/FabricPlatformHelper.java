@@ -2,6 +2,7 @@ package o41i.uwu.platform;
 
 import net.fabricmc.fabric.api.event.registry.FabricRegistryBuilder;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.transfer.v1.fluid.FluidStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.ItemStorage;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.core.Registry;
@@ -9,12 +10,14 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.iSource;
-import o41i.uwu.UwuModCommon;
+import o41i.uwu.cap.FabricFluidStorage;
 import o41i.uwu.cap.FabricItemStorage;
 import o41i.uwu.services.iPlatform;
+import o41i.uwu.transfer.fluid.FluidKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -69,5 +72,14 @@ public class FabricPlatformHelper implements iPlatform {
         if (location == null || location.level() == null) return null;
         var storage = ItemStorage.SIDED.find(location.level(), location, null);
         return storage == null ? null : new FabricItemStorage(storage);
+    }
+
+    @Override
+    public @Nullable iUniStorage<FluidKey> fluidStorage(iSource<?> source) {
+        if (!(source instanceof BlockSource block)) return null;
+        var location = block.get();
+        if (location == null || location.level() == null) return null;
+        var storage = FluidStorage.SIDED.find(location.level(), location, null);
+        return storage == null ? null : new FabricFluidStorage(storage);
     }
 }

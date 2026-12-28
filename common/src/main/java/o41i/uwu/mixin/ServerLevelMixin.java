@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.network.ServerNetworkManager;
+import o41i.uwu.wire.WireVisualCache;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
@@ -25,6 +26,7 @@ abstract class ServerLevelMixin implements iNetworkManager.iNetworkManagerOwner 
 
     @Inject(method = "onBlockStateChange", at = @At("RETURN"))
     private void uwu$blockChanged(BlockPos pos, BlockState before, BlockState after, CallbackInfo ci) {
+        WireVisualCache.blockChanged((ServerLevel) (Object) this, pos);
         uwu$networkManager().onBlockChanged(pos, before, after);
     }
 }

@@ -3,6 +3,7 @@ package o41i.uwu.wire;
 import com.mojang.serialization.MapCodec;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
@@ -13,14 +14,22 @@ import net.minecraft.world.level.block.MultifaceSpreader;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
+import net.minecraft.world.level.storage.loot.LootParams;
+import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.wire.iWireBlock;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 
 public final class WireBlock extends MultifaceBlock implements iWireBlock {
     private static final MapCodec<WireBlock> CODEC = simpleCodec(WireBlock::new);
@@ -45,9 +54,10 @@ public final class WireBlock extends MultifaceBlock implements iWireBlock {
         return spreader;
     }
 
-    @Override
-    protected boolean canBeReplaced(@NotNull BlockState state, BlockPlaceContext context) {
-        return context.getItemInHand().is(asItem()) && !hasFace(state, context.getClickedFace().getOpposite());
+    private static ItemStack dropFor(ResourceLocation resource) {
+        if (resource.equals(UwuModCommon.rc("item"))) return new ItemStack(UwuModCommon.ItemWire.get());
+        if (resource.equals(UwuModCommon.rc("fluid"))) return new ItemStack(UwuModCommon.FluidWire.get());
+        return ItemStack.EMPTY;
     }
 
     @Override
@@ -59,13 +69,43 @@ public final class WireBlock extends MultifaceBlock implements iWireBlock {
     }
 
     @Override
+    protected boolean canBeReplaced(@NotNull BlockState state, BlockPlaceContext context) {
+        return iWireBlock.is(context.getItemInHand());
+    }
+
+    @Override
     protected void onRemove(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState replacement, boolean moving) {
-        super.onRemove(state, level, pos, replacement, moving);
-        // Full removal goes through the loot table. A partial support loss keeps the block entity.
-        if (!level.isClientSide && replacement.is(this)) {
-            int removed = availableFaces(state).size() - availableFaces(replacement).size();
-            if (removed > 0) popResource(level, pos, new ItemStack(this, removed));
+        if (!level.isClientSide && replacement.is(this) && level.getBlockEntity(pos) instanceof iWireBlockEntity wire) {
+            for (Direction face : availableFaces(state)) {
+                if (hasFace(replacement, face)) continue;
+                for (ResourceLocation resource : Set.copyOf(wire.wireResources())) {
+                    if (!wire.hasWire(resource, face)) continue;
+                    wire.removeWire(resource, face);
+                    var drop = dropFor(resource);
+                    if (!drop.isEmpty()) popResource(level, pos, drop);
+                }
+            }
         }
+        super.onRemove(state, level, pos, replacement, moving);
+    }
+
+    @Override
+    protected @NotNull List<ItemStack> getDrops(@NotNull BlockState state, LootParams.Builder builder) {
+        var entity = builder.getOptionalParameter(LootContextParams.BLOCK_ENTITY);
+        if (!(entity instanceof iWireBlockEntity wire)) {
+            return super.getDrops(state, builder);
+        }
+        var drops = new ArrayList<ItemStack>();
+        Float radius = builder.getOptionalParameter(LootContextParams.EXPLOSION_RADIUS);
+        for (ResourceLocation resource : wire.wireResources()) {
+            for (Direction face : wire.wireFaces(resource)) {
+                if (radius != null && entity.getLevel() != null && entity.getLevel().random.nextFloat() > 1.0F / radius)
+                    continue;
+                var drop = dropFor(resource);
+                if (!drop.isEmpty()) drops.add(drop);
+            }
+        }
+        return drops;
     }
 
     @Override

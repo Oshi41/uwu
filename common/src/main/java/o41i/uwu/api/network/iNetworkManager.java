@@ -57,6 +57,17 @@ public interface iNetworkManager extends iNBT {
      * Updates this side's network state after a block-state transition.
      */
     void onBlockChanged(BlockPos pos, BlockState before, BlockState after);
+
+    /**
+     * Invalidate topology after wire resource occupancy changes without a block-state change.
+     * Call on this manager's owning thread after updating the block entity. Unloaded positions
+     * are ignored and are reconciled by the normal chunk-load callback.
+     */
+    default void onWireTopologyChanged(BlockPos pos) {
+        var state = loadedState(pos);
+        if (state != null) onBlockChanged(pos, state, state);
+    }
+
     void onChunkLoaded(ChunkPos pos);
 
     void onChunkUnloaded(ChunkPos pos);

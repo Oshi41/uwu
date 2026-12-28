@@ -10,6 +10,7 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
@@ -25,10 +26,10 @@ import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.wire.iWireBlock;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.network.ServerNetworkManager;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireConnector;
-import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
 import java.util.HashSet;
@@ -46,6 +47,11 @@ public final class WireChecks {
         var item = UwuModCommon.ItemWire.get();
         test.assertTrue(tab.getIconItem().is(item), "Expected Item Wire as the tab icon");
         test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(item)), "Item Wire missing from tab");
+        var fluidWire = UwuModCommon.FluidWire.get();
+        test.assertTrue(fluidWire != null && BuiltInRegistries.ITEM.get(UwuModCommon.rc("fluid_wire")) == fluidWire,
+                "Fluid Wire was not registered");
+        test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(fluidWire)),
+                "Fluid Wire missing from tab");
         var probe = UwuModCommon.WireProbe.get();
         test.assertTrue(probe != null, "Missing Wire Probe item");
         test.assertTrue(tab.getDisplayItems().stream().anyMatch(stack -> stack.is(probe)),
@@ -95,6 +101,56 @@ public final class WireChecks {
         test.assertTrue(drops(test, pos, item) == 1, "Expected one detached wire");
         level.destroyBlock(pos, true);
         test.assertTrue(drops(test, pos, item) == 6, "Breaking a bundle must recover all remaining wires");
+
+        test.assertTrue(UwuModCommon.FluidWire.get() instanceof BlockItem, "Fluid Wire must be placeable");
+        var fluidItem = (BlockItem) UwuModCommon.FluidWire.get();
+        var fluidStack = new ItemStack(fluidItem, 3);
+        player.setItemInHand(InteractionHand.MAIN_HAND, fluidStack);
+        for (Direction side : new Direction[]{Direction.DOWN, Direction.UP}) {
+            var support = pos.relative(side);
+            level.setBlockAndUpdate(support, Blocks.STONE.defaultBlockState());
+            var hit = new BlockHitResult(Vec3.atCenterOf(support), side.getOpposite(), support, false);
+            var context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, fluidStack, hit);
+            test.assertTrue(fluidItem.place(context).consumesAction(), "Cannot place Fluid Wire on " + side);
+            test.assertTrue(MultifaceBlock.hasFace(level.getBlockState(pos), side), "Missing Fluid Wire face " + side);
+            test.assertTrue(level.getBlockEntity(pos) instanceof iWireBlockEntity faces
+                            && faces.hasWire(UwuModCommon.FluidResource.id(), side),
+                    "Placed Fluid Wire lost its resource identity on " + side);
+        }
+        test.assertTrue(fluidStack.getCount() == 1, "Fluid Wire placement must consume one item per face");
+        test.assertTrue(UwuModCommon.WireBlock.get().asItem() == item, "Fluid Wire replaced the canonical block item");
+        var itemStack = new ItemStack(item, 2);
+        player.setItemInHand(InteractionHand.MAIN_HAND, itemStack);
+        var support = pos.below();
+        var hit = new BlockHitResult(Vec3.atCenterOf(support), Direction.UP, support, false);
+        test.assertTrue(item.place(new BlockPlaceContext(player, InteractionHand.MAIN_HAND, itemStack, hit)).consumesAction(),
+                "Cannot add Item Wire to an occupied Fluid Wire face");
+        var bundleEntity = level.getBlockEntity(pos);
+        var bundle = (iWireBlockEntity) bundleEntity;
+        test.assertTrue(bundle.hasWire(UwuModCommon.FluidResource.id(), Direction.DOWN)
+                        && bundle.hasWire(UwuModCommon.ItemResource.id(), Direction.DOWN),
+                "Overlapping wires must retain both resource types");
+        var saved = bundleEntity.saveWithoutMetadata(level.registryAccess()).getCompound("wires");
+        test.assertTrue(saved.getInt(UwuModCommon.ItemResource.id().toString()) == (1 << Direction.DOWN.ordinal())
+                        && saved.getInt(UwuModCommon.FluidResource.id().toString())
+                        == ((1 << Direction.DOWN.ordinal()) | (1 << Direction.UP.ordinal())),
+                "Saved bundle must retain each resource and face");
+        player.setShiftKeyDown(true);
+        var wireHit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, -0.45, 0), Direction.UP, pos, false);
+        test.assertTrue(item.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, wireHit)).consumesAction(),
+                "Cannot remove Item Wire from the bundle");
+        test.assertTrue(level.getBlockEntity(pos) == bundleEntity && !bundle.hasWire(UwuModCommon.ItemResource.id(), Direction.DOWN)
+                        && bundle.hasWire(UwuModCommon.FluidResource.id(), Direction.DOWN),
+                "Removing Item Wire must preserve Fluid Wire and its entity");
+        player.setItemInHand(InteractionHand.MAIN_HAND, fluidStack);
+        fluidItem.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, wireHit));
+        test.assertTrue(level.getBlockEntity(pos) == bundleEntity && !bundle.hasWire(UwuModCommon.FluidResource.id(), Direction.DOWN)
+                        && bundle.hasWire(UwuModCommon.FluidResource.id(), Direction.UP),
+                "Removing one face must preserve the other face");
+        var topHit = new BlockHitResult(Vec3.atCenterOf(pos).add(0, 0.45, 0), Direction.DOWN, pos, false);
+        fluidItem.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, topHit));
+        test.assertTrue(level.getBlockState(pos).isAir() && level.getBlockEntity(pos) == null,
+                "Removing the last wire must remove the block and entity");
         test.succeed();
     }
 
@@ -121,7 +177,7 @@ public final class WireChecks {
         level.setBlockAndUpdate(pos.east().below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(pos.east(), floor);
         test.assertTrue(floor.getShape(level, pos).bounds().maxX == 1, "Straight run stops short");
-        var wireEntity = (WireEntity) level.getBlockEntity(pos);
+        var wireEntity = (iWireBlockEntity) level.getBlockEntity(pos);
         test.assertTrue(wireEntity.findConnectedNetworkPositions().contains(pos.east()),
                 "Connected straight wire missing from network positions");
 
@@ -165,7 +221,7 @@ public final class WireChecks {
                 ring.add(ringPos);
             }
         }
-        var ringEntity = (WireEntity) level.getBlockEntity(ringOrigin);
+        var ringEntity = (iWireBlockEntity) level.getBlockEntity(ringOrigin);
         test.assertTrue(ringEntity.findConnectedNetworkPositions().equals(ring),
                 "Loop traversal missed wire positions or failed to terminate");
 
@@ -174,7 +230,7 @@ public final class WireChecks {
         level.setBlockAndUpdate(terminalPos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(terminalPos, floor);
         level.setBlockAndUpdate(inventoryPos, Blocks.CHEST.defaultBlockState());
-        var terminal = (WireEntity) level.getBlockEntity(terminalPos);
+        var terminal = (iWireBlockEntity) level.getBlockEntity(terminalPos);
         test.assertTrue(WireConnector.attached(level, terminalPos, level.getBlockState(terminalPos)).size() == 1
                         && terminal.visibleParts().size() == 2,
                 "A connected inventory did not produce one visible wire connector");
@@ -182,6 +238,30 @@ public final class WireChecks {
                         .body().bounds().minZ == 0,
                 "The cable did not extend to its inventory connector");
         test.succeed();
+    }
+
+    public static void visiblePartsCache(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(2, 2, 2));
+        var wire = UwuModCommon.WireBlock.get();
+        var floor = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
+        var wall = wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, floor);
+        var entity = (iWireBlockEntity) level.getBlockEntity(pos);
+        var initial = entity.visibleParts();
+        test.runAfterDelay(2, () -> {
+            test.assertTrue(entity.visibleParts() == initial, "Unchanged visible parts were not cached across ticks");
+            level.setBlockAndUpdate(pos.east().below(), wall);
+            var bend = entity.visibleParts();
+            test.assertTrue(bend != initial && bend.getFirst().body().bounds().maxX > initial.getFirst().body().bounds().maxX,
+                    "Diagonal change did not invalidate the visible bend");
+            level.setBlockAndUpdate(pos.north(), Blocks.CHEST.defaultBlockState());
+            test.assertTrue(entity.visibleParts().size() == 2, "Storage placement did not update connector");
+            level.removeBlock(pos.north(), false);
+            test.assertTrue(entity.visibleParts().size() == 1, "Storage removal did not update connector");
+            test.succeed();
+        });
     }
 
     public static void wrappedCube(GameTestHelper test) {

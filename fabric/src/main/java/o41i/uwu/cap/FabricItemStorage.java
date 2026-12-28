@@ -9,8 +9,8 @@ import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.transfer.iWireResource;
-import o41i.uwu.transfer.ItemStackUniStack;
-import o41i.uwu.transfer.ItemTransferResult;
+import o41i.uwu.transfer.item.ItemStackUniStack;
+import o41i.uwu.transfer.item.ItemTransferResult;
 
 import java.util.ArrayList;
 import java.util.List;

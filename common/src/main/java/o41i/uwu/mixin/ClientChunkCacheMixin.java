@@ -5,6 +5,7 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
 import o41i.uwu.api.network.iNetworkManager;
+import o41i.uwu.wire.WireVisualCache;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -24,12 +25,15 @@ abstract class ClientChunkCacheMixin {
         var chunk = ci.getReturnValue();
         if (chunk == null) return;
 
+        WireVisualCache.chunkChanged(level, chunk.getPos());
+
         var manager = iNetworkManager.get(level);
         if (manager != null) manager.onChunkLoaded(chunk.getPos());
     }
 
     @Inject(method = "drop", at = @At("RETURN"))
     private void uwu$chunkUnloaded(ChunkPos pos, CallbackInfo ci) {
+        WireVisualCache.chunkChanged(level, pos);
         var manager = iNetworkManager.get(level);
         if (manager != null) manager.onChunkUnloaded(pos);
     }

@@ -7,6 +7,7 @@ import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.ItemStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.source.iSource;
+import o41i.uwu.transfer.fluid.FluidKey;
 import org.jetbrains.annotations.Nullable;
 
 import java.nio.file.Path;
@@ -29,4 +30,7 @@ public interface iPlatform {
 
     @Nullable
     iUniStorage<ItemStack> itemStorage(iSource<?> source);
+
+    @Nullable
+    iUniStorage<FluidKey> fluidStorage(iSource<?> source);
 }

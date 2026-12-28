@@ -1,4 +1,4 @@
-package o41i.uwu.transfer;
+package o41i.uwu.transfer.item;
 
 import net.minecraft.world.item.ItemStack;
 import o41i.uwu.api.iUniStack;

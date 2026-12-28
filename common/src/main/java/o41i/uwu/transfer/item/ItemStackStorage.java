@@ -1,4 +1,4 @@
-package o41i.uwu.transfer;
+package o41i.uwu.transfer.item;
 
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
@@ -14,6 +14,7 @@ import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.ItemStackSource;
 import o41i.uwu.api.source.iSource;
 import o41i.uwu.api.transfer.iWireResource;
+import o41i.uwu.transfer.ItemSlotAccess;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
