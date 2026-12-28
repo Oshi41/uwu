@@ -94,7 +94,7 @@ public record WireConnector(BlockPos endpoint, Direction face, Direction directi
     private static Direction contactFace(BlockState state, Direction direction) {
         Direction normal = null;
         for (Direction face : MultifaceBlock.availableFaces(state)) {
-            if (direction == face.getOpposite()) continue;
+            if (!WireGeometry.contacts(face, direction)) continue;
             if (direction.getAxis() != face.getAxis()) return face;
             if (direction == face) normal = face;
         }

@@ -17,10 +17,12 @@ Wires connect storages geographically. The current code does not decide or execu
 ### Common network API
 
 - `common/src/main/java/o41i/uwu/api/network/iNetwork.java`
+- `common/src/main/java/o41i/uwu/api/network/iRoutes.java`
 - `common/src/main/java/o41i/uwu/api/network/iNetworkManager.java`
 - `common/src/main/java/o41i/uwu/api/network/NetworkKey.java`
 - `common/src/main/java/o41i/uwu/network/Network.java`
 - `common/src/main/java/o41i/uwu/network/NetworkManager.java`
+- `common/src/main/java/o41i/uwu/network/NetworkRoutes.java`
 - `common/src/main/java/o41i/uwu/network/WireRoutes.java`
 
 ### Wire and rendering
@@ -28,6 +30,7 @@ Wires connect storages geographically. The current code does not decide or execu
 - `common/src/main/java/o41i/uwu/wire/WireBlock.java`
 - `common/src/main/java/o41i/uwu/wire/WireEntity.java`
 - `common/src/main/java/o41i/uwu/wire/WireShape.java`
+- `common/src/main/java/o41i/uwu/wire/WireGeometry.java`
 - `common/src/main/java/o41i/uwu/client/WireRenderer.java`
 
 ### Resources and transfers
@@ -109,7 +112,9 @@ Iterate over the network to visit its registered sources. The iterator is read-o
 
 ## 8. Manager indexes
 
-`NetworkManager` overrides the single-argument `afterAdd(source)` and `afterRemove(source)` hooks for membership changes. The two-argument hooks report only real storage handles.
+`NetworkManager` creates a `ServerNetwork` for each persisted network. Its single-argument `afterAdd(source)` and `afterRemove(source)` hooks maintain membership indexes. The two-argument hooks report only real storage handles.
+
+The server owns membership, storage registrations and route selection. Invalid chunk storage registrations and off-thread route or mutation requests log an error and leave the network unchanged. Off-thread route queries return an empty result without replacing the server's cached routes.
 
 The `perSource` map holds every registered node, including wires and unloaded nodes with no handles. Each node remembers its chunk and which handles were supplied manually. A second index groups block and entity sources by chunk so loading or unloading a chunk visits only its members. Removing the last member releases the chunk index entry unless the network explicitly registered that chunk.
 
@@ -139,19 +144,30 @@ When a block is removed, the network removes every source registered at that blo
 
 ## 11. Reachability algorithm
 
-The network API exposes storage by source. It does not expose routes.
+Call `network.routes()` on the server thread to obtain an `iRoutes` snapshot. Each directed route has a source and storage at each end. Use `routes.network()` for the network key and `route.resource()` for the shared resource ID.
+
+```java
+var routes = network.routes();
+var outgoing = routes.from(source).toList();
+var firstDestination = routes.from(storage).map(route -> route.to()).findFirst();
+var items = routes.forResource(itemResourceId).toList();
+```
+
+`routes.all()` streams the entire network. Selection follows Minecraft block position order (Y, Z, X), then resource ID, block before entity, entity UUID and handle registration order for ties. Destinations follow the same order. Only loaded block sources and live entities in this level have a physical position. Standalone item stacks and chunk registrations have no route.
+
+The network reuses its snapshot until membership, registered handles, wire connectivity, relevant block states or chunk availability change. Lookups also check tracked entities for movement, removal or dimension changes. Call `network.invalidateRoutes()` to discard the snapshot after an external change or `network.recalculateRoutes()` to rebuild immediately from registered handles. Adapters replacing a handle must update its registration. An existing snapshot keeps its original endpoints, so query the network again after changes. Route indexes stay in memory and are never saved.
 
 `NetworkManager` uses `getChunkNow` for topology reads. Unavailable cells are closed to both straight connections and outside bends. A single-face extension with one owner and no possible bend obstruction uses only immediate neighbors.
 
-`WireRoutes` performs a breadth-first search for a connected component of wire faces.
+`WireGeometry` supplies shared edge and contact rules for rendering, topology and routing. `WireRoutes` walks connected faces. `NetworkRoutes` uses only the faces owned by the current network and indexes each reachable group of terminals by resource.
 
 For each endpoint position:
 
 1. Scan the endpoint block and adjacent block positions.
 2. Start from every matching wire face.
 3. Perform a breadth-first walk across wire faces.
-4. Record storage handles attached to touched endpoint positions.
-5. Publish every directed pair within the component except self-pairs.
+4. Group contacted storage handles by resource ID and share each ordered group across its members.
+5. Stream directed pairs on demand, skipping self-pairs and duplicate contacts. A component with N terminals needs linear group storage even when it exposes N × (N − 1) pairs.
 
 A `Track` is a pair of `BlockPos` and `Direction`, so opposite faces in the same block remain distinct.
 
@@ -194,9 +210,9 @@ Platform adapters:
 
 The `wire_probe` item exposes network state in the game.
 
-- While held, nearby wire block entities render with a translucent probe effect that fades with distance.
-- Right-clicking a network block or an adjacent network node resolves the current network from `iNetworkManager`.
-- The action reports the network key and the number of registered nodes in the action-bar chat message.
+- While the player holds a probe, `ClientNetwork` follows the selected face through loaded client chunks. It collects the reached wire parts and visible inventory shapes for the outline in a local snapshot. Opposite faces highlight separately until a connection joins them.
+- Client previews can stop at the edge of loaded terrain. They never write to the server's indexes or decide whether a transfer can run.
+- Right-clicking a network block or an adjacent network node resolves the current network from `iNetworkManager`. The server reports the persistent key and registered source count using `network.size()`, including dormant nodes.
 - The item is registered in the shared creative tab and uses the existing `wire_probe.png` texture.
 
 ## 14. Planned transfer rules

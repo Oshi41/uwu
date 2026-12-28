@@ -15,7 +15,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.wire.WireEntity;
@@ -74,7 +73,7 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {
             long revision = WireNetworkHighlight.revision();
             if (revision != outlineRevision) {
-                outlineMesh = bakeNetworkOutline(wire, WireNetworkHighlight.positions());
+                outlineMesh = bakeNetworkOutline(WireNetworkHighlight.network());
                 outlineRevision = revision;
             }
         }
@@ -125,20 +124,12 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         return mesh.toArray(Vertex[]::new);
     }
 
-    private static List<Line> bakeNetworkOutline(WireEntity target, Set<BlockPos> positions) {
+    private static List<Line> bakeNetworkOutline(ClientNetwork network) {
         var lines = new HashSet<Line>();
-        var level = target.getLevel();
-        if (level == null) return List.of();
-        for (BlockPos pos : positions) {
-            if (level.getBlockEntity(pos) instanceof WireEntity wire) {
-                for (WireShape part : wire.visibleParts()) {
-                    addShapeEdges(lines, part.body(), pos);
-                }
-            } else {
-                VoxelShape shape = level.getBlockState(pos).getShape(level, pos, CollisionContext.empty());
-                addShapeEdges(lines, shape, pos);
-            }
-        }
+        network.wires().forEach((pos, parts) -> {
+            for (var part : parts) addShapeEdges(lines, part.body(), pos);
+        });
+        network.storages().forEach((pos, shape) -> addShapeEdges(lines, shape, pos));
         return List.copyOf(lines);
     }
 

@@ -5,19 +5,17 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
-import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
-import o41i.uwu.UwuModCommon;
+import o41i.uwu.wire.WireGeometry.Cell;
 
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.stream.Stream;
+import java.util.function.Function;
 
 /** One surface track. All lengths are in block units. */
 public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
@@ -39,12 +37,13 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
                                Set<Direction> connectorDirections) {
         Direction u = firstTangent(face);
         Direction v = u.getClockWise(face.getAxis());
-        var cursor = new BlockPos.MutableBlockPos();
+        var origin = Cell.of(state);
+        Function<BlockPos, Cell> read = target -> target == pos ? origin : neighbor(level, target);
         Layout layout = new Layout(face,
-                end(state, level, pos, face, u, cursor, connectorDirections),
-                end(state, level, pos, face, u.getOpposite(), cursor, connectorDirections),
-                end(state, level, pos, face, v, cursor, connectorDirections),
-                end(state, level, pos, face, v.getOpposite(), cursor, connectorDirections));
+                end(pos, face, u, read, connectorDirections),
+                end(pos, face, u.getOpposite(), read, connectorDirections),
+                end(pos, face, v, read, connectorDirections),
+                end(pos, face, v.getOpposite(), read, connectorDirections));
         return SHAPES.computeIfAbsent(layout, Layout::build);
     }
 
@@ -52,37 +51,25 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
         return face.getAxis() == Direction.Axis.X ? Direction.UP : Direction.EAST;
     }
 
-    private static End end(BlockState state, BlockGetter level, BlockPos pos, Direction face,
-                           Direction along, BlockPos.MutableBlockPos cursor,
-                           Set<Direction> connectorDirections) {
-        if (MultifaceBlock.hasFace(state, along)) return End.EDGE;
-        if (connectorDirections.contains(along)) return End.CONNECTOR;
-
-        BlockState adjacent = neighbor(level, cursor.setWithOffset(pos, along));
-        if (connected(state, adjacent, face)) return End.EDGE;
-        if (!adjacent.isAir()) return End.STOP;
-
-        // A convex bend shares a support block. Only one side owns the strip beyond the edge.
-        BlockState around = neighbor(level, cursor.move(face));
-        if (!connected(state, around, along.getOpposite())) return End.STOP;
-        return face.getAxis().compareTo(along.getAxis()) < 0 ? End.WRAP : End.EDGE;
+    private static End end(BlockPos pos, Direction face, Direction along,
+                           Function<BlockPos, Cell> read, Set<Direction> connectorDirections) {
+        var edge = WireGeometry.edge(pos, face, along, read);
+        if (edge != WireGeometry.Edge.INSIDE && connectorDirections.contains(along)) return End.CONNECTOR;
+        return switch (edge) {
+            case INSIDE, STRAIGHT -> End.EDGE;
+            case NONE -> End.STOP;
+            // Only one side owns the strip beyond the edge of a convex bend.
+            case OUTSIDE -> face.getAxis().compareTo(along.getAxis()) < 0 ? End.WRAP : End.EDGE;
+        };
     }
 
-    private static BlockState neighbor(BlockGetter level, BlockPos pos) {
-        // An outline query at a chunk boundary must not load terrain or wait for the server thread.
+    private static Cell neighbor(BlockGetter level, BlockPos pos) {
         if (level instanceof ServerLevel server) {
             var chunk = server.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
                     SectionPos.blockToSectionCoord(pos.getZ()));
-            return chunk == null ? Blocks.VOID_AIR.defaultBlockState() : chunk.getBlockState(pos);
+            return chunk == null ? Cell.CLOSED : Cell.of(chunk.getBlockState(pos));
         }
-        return level.getBlockState(pos);
-    }
-
-    private static boolean connected(BlockState state, BlockState other, Direction face) {
-        if (!MultifaceBlock.hasFace(other, face)) return false;
-
-        return  Stream.of(state, other)
-                .allMatch(x -> x.is(UwuModCommon.WireBlocks) || x.getBlock() instanceof WireBlock);
+        return Cell.of(level.getBlockState(pos));
     }
 
     private record Layout(Direction face, End forward, End back, End right, End left) {

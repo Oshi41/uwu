@@ -31,11 +31,9 @@ public final class WireProbeItem extends Item {
             return InteractionResult.PASS;
         }
 
-        int nodes = 0;
-        for (var ignored : network) nodes++;
         context.getPlayer().displayClientMessage(
                 Component.translatable("message.uwu.wire_probe.network",
-                        network.id().name(), nodes),
+                        network.id().name(), network.size()),
                 false);
         return InteractionResult.CONSUME;
     }

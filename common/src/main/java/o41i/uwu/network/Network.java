@@ -16,20 +16,30 @@ import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
+import o41i.uwu.api.network.iRoutes;
+import o41i.uwu.api.network.iRoutes.Endpoint;
 import o41i.uwu.api.source.*;
-import o41i.uwu.wire.WireBlock;
+import o41i.uwu.wire.WireGeometry;
+import o41i.uwu.wire.WireGeometry.Cell;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.stream.Stream;
+
+import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
  * Source identity survives chunk unloads independently of runtime storage handles.
  */
 public abstract class Network implements iNetwork {
+    private static final Logger LOG = LoggerFactory.getLogger(Network.class);
     private final iNetworkManager manager;
     private final NetworkKey id;
+    private iRoutes cachedRoutes;
+    private final Map<EntitySource<?>, BlockPos> entityPositions = new HashMap<>();
     private final Map<iSource<?>, Node> perSource = new HashMap<>();
     private final SetMultimap<ChunkSource, iSource<?>> sourcesByChunk = HashMultimap.create();
 
@@ -38,7 +48,7 @@ public abstract class Network implements iNetwork {
         private boolean automatic;
         private boolean legacyBlock;
         private Set<Direction> faces = Set.of();
-        private final Set<Handle> handles = new HashSet<>();
+        private final Set<Handle> handles = new LinkedHashSet<>();
 
         private boolean add(iUniStorage<?> storage, boolean supplied) {
             if (handles.contains(new Handle(storage, true))) return false;
@@ -70,11 +80,13 @@ public abstract class Network implements iNetwork {
         return perSource.containsKey(source) || sourcesByChunk.containsKey(source);
     }
 
-    int size() {
+    @Override
+    public int size() {
         return perSource.size();
     }
 
     void absorb(Network other) {
+        if (!beginChange()) return;
         for (var source : List.copyOf(other.perSource.keySet())) {
             var original = other.perSource.get(source);
             var prior = perSource.get(source);
@@ -98,6 +110,84 @@ public abstract class Network implements iNetwork {
         return id;
     }
 
+    private boolean onServerThread() {
+        if (manager.isOwnerThread()) return true;
+        LOG.error("Ignoring access to {} outside the server thread on {}", id.name(), Thread.currentThread().getName());
+        return false;
+    }
+
+    private boolean beginChange() {
+        if (!onServerThread()) return false;
+        cachedRoutes = null;
+        entityPositions.clear();
+        return true;
+    }
+
+    @Override
+    public void invalidateRoutes() {
+        beginChange();
+    }
+
+    @Override
+    public iRoutes routes() {
+        if (!onServerThread()) return NetworkRoutes.empty(id);
+        if (cachedRoutes == null) return recalculateRoutes();
+        // Entities can move between callbacks, even within the same chunk.
+        for (var entry : entityPositions.entrySet()) {
+            if (!Objects.equals(entry.getValue(), entityPosition(entry.getKey()))) return recalculateRoutes();
+        }
+        return cachedRoutes;
+    }
+
+    @Nullable
+    private BlockPos entityPosition(EntitySource<?> source) {
+        var entity = source.get();
+        if (entity == null || entity.isRemoved() || entity.level() != manager.level()) return null;
+        return entity.blockPosition().immutable();
+    }
+
+    @Override
+    public iRoutes recalculateRoutes() {
+        if (!beginChange()) return NetworkRoutes.empty(id);
+        var terminals = new TreeMap<BlockPos, List<Endpoint>>();
+        for (var entry : perSource.entrySet()) {
+            var source = entry.getKey();
+            var node = entry.getValue();
+            if (node.handles.isEmpty()) continue;
+            BlockPos pos;
+            if (source instanceof BlockSource block && block.get().level() == manager.level()) {
+                pos = BlockPos.of(block.get().asLong());
+            } else if (source instanceof EntitySource<?> entity) {
+                pos = entityPosition(entity);
+                entityPositions.put(entity, pos);
+                if (pos == null) continue;
+                register(entity);
+            } else continue;
+            if (manager.loadedState(pos) == null) continue;
+            var endpoints = terminals.computeIfAbsent(pos, ignored -> new ArrayList<>());
+            for (var handle : node.handles) endpoints.add(new Endpoint(source, handle.storage()));
+        }
+        // BlockPos uses Y, Z, X order. Handles tied on source and resource keep registration order.
+        var order = Comparator.comparing((Endpoint endpoint) -> endpoint.storage().resourceId())
+                .thenComparing(endpoint -> endpoint.source() instanceof EntitySource<?> entity
+                        ? entity.get().getUUID() : null, Comparator.nullsFirst(Comparator.naturalOrder()));
+        terminals.values().forEach(endpoints -> endpoints.sort(order));
+        cachedRoutes = new NetworkRoutes(id, new WireRoutes(this::routeCell), terminals);
+        return cachedRoutes;
+    }
+
+    private Cell routeCell(BlockPos pos) {
+        var cell = manager.wireCell(pos);
+        if (cell.faces().isEmpty()) return cell;
+        // A wire on the opposite face can belong to a different network at this same position.
+        var owned = faces(new BlockSource(manager.level(), pos));
+        if (owned.isEmpty()) return Cell.CLOSED;
+        if (owned.equals(cell.faces())) return cell;
+        var active = EnumSet.copyOf(cell.faces());
+        active.retainAll(owned);
+        return new Cell(false, active);
+    }
+
     @Override
     public @NotNull Iterator<iSource<?>> iterator() {
         return Collections.unmodifiableSet(perSource.keySet()).iterator();
@@ -111,8 +201,11 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onAdd(iSource<?> source, @Nullable iUniStorage<?> storage) {
-        if (source instanceof ChunkSource && storage != null)
-            throw new IllegalArgumentException("A chunk cannot hold storage");
+        if (source instanceof ChunkSource && storage != null) {
+            LOG.error("Ignoring storage registration on a chunk in {}", id.name());
+            return;
+        }
+        if (!beginChange()) return;
         var node = register(source);
         node.automatic = false;
         node.legacyBlock = false;
@@ -181,11 +274,15 @@ public abstract class Network implements iNetwork {
         while (iterator.hasNext()) {
             var handle = iterator.next();
             if (handle.supplied() || handles.contains(handle.storage())) continue;
+            invalidateRoutes();
             iterator.remove();
             afterRemove(source, handle.storage());
         }
         for (var storage : handles) {
-            if (node.add(storage, false)) afterAdd(source, storage);
+            if (node.add(storage, false)) {
+                invalidateRoutes();
+                afterAdd(source, storage);
+            }
         }
         if (node.automatic && node.handles.isEmpty() && node.faces.isEmpty()) onRemoved(source, null);
     }
@@ -198,6 +295,7 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onRemoved(iSource<?> source, @Nullable iUniStorage<?> storage) {
+        if (!beginChange()) return;
         var node = perSource.get(source);
         if (node == null) return;
         if (storage != null) {
@@ -213,12 +311,9 @@ public abstract class Network implements iNetwork {
         if (node.chunk != null) detach(node.chunk, source);
     }
 
-    static boolean isWire(BlockState state) {
-        return state.getBlock() instanceof WireBlock || state.is(UwuModCommon.WireBlocks);
-    }
-
     @Override
     public void onBlockChanged(BlockSource source, BlockState oldState, BlockState newState) {
+        if (!beginChange()) return;
         if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
         if (isWire(newState)) {
             var node = register(source);
@@ -232,7 +327,7 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onNeighbourChanged(BlockSource source, BlockSource neighbour, boolean movedByPiston) {
-        if (contacts(source, neighbour)) refreshNeighbour(neighbour);
+        if (onServerThread() && contacts(source, neighbour)) refreshNeighbour(neighbour);
     }
 
     boolean contacts(BlockSource wire, BlockSource endpoint) {
@@ -240,7 +335,8 @@ public abstract class Network implements iNetwork {
         if (node == null || manager.loadedState(wire.get()) == null) return false;
         var offset = endpoint.get().subtract(wire.get());
         if (offset.distManhattan(BlockPos.ZERO) != 1) return false;
-        return node.faces.stream().anyMatch(face -> !face.getOpposite().getNormal().equals(offset));
+        var side = Direction.fromDelta(offset.getX(), offset.getY(), offset.getZ());
+        return node.faces.stream().anyMatch(face -> WireGeometry.contacts(face, side));
     }
 
     Set<Direction> faces(BlockSource source) {
@@ -258,6 +354,7 @@ public abstract class Network implements iNetwork {
 
     // Only the loaded part is being reconciled. Dormant sources stay indexed until their chunk returns.
     void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints) {
+        if (!beginChange()) return;
         for (var source : List.copyOf(perSource.keySet())) {
             if (!(source instanceof BlockSource block) || wires.containsKey(block)) continue;
             var node = perSource.get(block);
@@ -304,11 +401,13 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onLoad(ChunkSource chunk) {
+        if (!beginChange()) return;
         for (var source : List.copyOf(sourcesByChunk.get(chunk))) restoreStorage(source);
     }
 
     @Override
     public void onUnload(ChunkSource chunk) {
+        if (!beginChange()) return;
         // Keep topology and chunk indexing; only active storage handles are chunk-scoped.
         for (var source : sourcesByChunk.get(chunk))
             releaseStorage(source, perSource.get(source));
@@ -331,6 +430,7 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
+        if (!beginChange()) return;
         for (var source : List.copyOf(perSource.keySet())) onRemoved(source, null);
         id.loadAdditional(tag, registries);
         for (var node : tag.getList("nodes", Tag.TAG_COMPOUND)) {

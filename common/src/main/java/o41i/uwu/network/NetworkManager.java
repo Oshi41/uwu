@@ -35,11 +35,14 @@ import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
 
+import static o41i.uwu.wire.WireGeometry.isWire;
+
 /**
  * Owns persisted networks and indexes direct and indirect source membership.
  */
 public final class NetworkManager extends SavedData implements iNetworkManager {
-    final ServerLevel level;
+    private final ServerLevel level;
+    private final Thread ownerThread;
     private long sequence;
     private final LongOpenHashSet loadedChunks = new LongOpenHashSet();
     private static final Comparator<Network> SURVIVOR_PRIORITY = Comparator
@@ -61,6 +64,17 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
     NetworkManager(ServerLevel level) {
         this.level = level;
+        ownerThread = level == null ? Thread.currentThread() : level.getServer().getRunningThread();
+    }
+
+    @Override
+    public boolean isOwnerThread() {
+        return Thread.currentThread() == ownerThread;
+    }
+
+    @Override
+    public ServerLevel level() {
+        return level;
     }
 
     @Override
@@ -80,19 +94,26 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     Network create(NetworkKey id) {
-        return new Network(this, id) {
-            @Override
-            protected void afterAdd(iSource<?> source) {
-                networksBySource.put(source, this);
-                setDirty();
-            }
+        return new ServerNetwork(id);
+    }
 
-            @Override
-            protected void afterRemove(iSource<?> source) {
-                if (!hasSource(source)) networksBySource.remove(source, this);
-                setDirty();
-            }
-        };
+    /** Only the server owns saved membership and the source-to-network index. */
+    private final class ServerNetwork extends Network {
+        ServerNetwork(NetworkKey id) {
+            super(NetworkManager.this, id);
+        }
+
+        @Override
+        protected void afterAdd(iSource<?> source) {
+            networksBySource.put(source, this);
+            setDirty();
+        }
+
+        @Override
+        protected void afterRemove(iSource<?> source) {
+            if (!hasSource(source)) networksBySource.remove(source, this);
+            setDirty();
+        }
     }
 
     @Nullable
@@ -111,7 +132,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
-        boolean wire = Network.isWire(before) || Network.isWire(after);
+        boolean wire = isWire(before) || isWire(after);
         if (!wire && networksBySource.isEmpty()) return;
         var source = new BlockSource(level, pos);
         if (!wire && !before.hasBlockEntity() && !after.hasBlockEntity()
@@ -133,7 +154,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
         }
         // Extending a run cannot cut an existing bend unless two wires border the air gap.
-        if (before.isAir() && Network.isWire(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
+        if (before.isAir() && isWire(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
             var faces = MultifaceBlock.availableFaces(after);
             if (faces.size() == 1) {
                 var owners = new LinkedHashSet<Network>();
@@ -170,7 +191,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
         var seeds = boundaryWires(pos);
         for (var block : chunk.getBlockEntitiesPos()) {
-            if (Network.isWire(chunk.getBlockState(block))) seeds.add(block.immutable());
+            if (isWire(chunk.getBlockState(block))) seeds.add(block.immutable());
         }
         new WireTopology(this).rebuild(seeds, affected);
     }
@@ -198,14 +219,6 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
         }
         return seeds;
-    }
-
-    WireRoutes.Cell wireCell(BlockPos pos) {
-        var state = loadedState(pos);
-        if (state == null) return WireRoutes.Cell.CLOSED;
-        if (state.isAir()) return WireRoutes.Cell.AIR;
-        return Network.isWire(state) ? new WireRoutes.Cell(false, MultifaceBlock.availableFaces(state))
-                : WireRoutes.Cell.CLOSED;
     }
 
     Network merge(Set<Network> connected) {

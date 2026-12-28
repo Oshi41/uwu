@@ -1,13 +1,13 @@
 package o41i.uwu.network;
 
-import com.google.common.collect.Multimap;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import o41i.uwu.api.iUniStorage;
+import o41i.uwu.wire.WireGeometry;
+import o41i.uwu.wire.WireGeometry.Cell;
 
 import java.util.*;
 import java.util.function.Consumer;
@@ -16,20 +16,14 @@ import java.util.function.Function;
 /**
  * One breadth-first search per connected group of wire faces. Create a fresh instance
  * for each recalculation so cached block states and visited faces belong to one layout.
- * The result records reachable storage pairs without retaining individual paths.
  */
 public final class WireRoutes {
-    record Cell(boolean air, Set<Direction> faces) {
-        static final Cell AIR = new Cell(true, Set.of());
-        static final Cell CLOSED = new Cell(false, Set.of());
-    }
-
     // Opposite faces can occupy the same block without touching. Position alone would merge them.
     public record Track(BlockPos pos, Direction face) {
-        void contacts(Consumer<BlockPos> accept) {
+        public void contacts(Consumer<BlockPos> accept) {
             accept.accept(pos);
             for (var side : DIRECTIONS) {
-                if (side != face.getOpposite()) accept.accept(pos.relative(side));
+                if (WireGeometry.contacts(face, side)) accept.accept(pos.relative(side));
             }
         }
     }
@@ -45,22 +39,28 @@ public final class WireRoutes {
     }
 
     public static Set<BlockPos> connectedPositions(Level level, BlockPos start, Block wireBlock) {
-        if (!level.hasChunkAt(start)) return Set.of();
-        BlockState startState = level.getBlockState(start);
-        if (startState.getBlock() != wireBlock) return Set.of();
+        var positions = new HashSet<BlockPos>();
+        var routes = loaded(level, wireBlock);
+        for (var face : routes.cell(start).faces()) {
+            routes.walk(new Track(start, face), track -> positions.add(track.pos()));
+        }
+        return Set.copyOf(positions);
+    }
 
-        var routes = new WireRoutes(pos -> {
+    /** Visit just the component under the probe, even on a block with opposite faces. */
+    public static void visitConnected(Level level, Block wireBlock, Track start, Consumer<Track> accept) {
+        var routes = loaded(level, wireBlock);
+        if (routes.cell(start.pos()).faces().contains(start.face())) routes.walk(start, accept);
+    }
+
+    private static WireRoutes loaded(Level level, Block wireBlock) {
+        return new WireRoutes(pos -> {
             if (!level.hasChunkAt(pos)) return Cell.CLOSED;
             BlockState state = level.getBlockState(pos);
             if (state.getBlock() == wireBlock)
                 return new Cell(false, MultifaceBlock.availableFaces(state));
             return state.isAir() ? Cell.AIR : Cell.CLOSED;
         });
-        var positions = new HashSet<BlockPos>();
-        for (Direction face : MultifaceBlock.availableFaces(startState)) {
-            routes.walk(new Track(start, face), track -> positions.add(track.pos()));
-        }
-        return Set.copyOf(positions);
     }
 
     public static Set<BlockPos> contactPositions(Level level, Set<BlockPos> network, Block wireBlock) {
@@ -99,51 +99,12 @@ public final class WireRoutes {
 
     void neighbours(Track track, Consumer<Track> accept) {
         for (var side : DIRECTIONS) {
-            if (side.getAxis() != track.face().getAxis()) follow(track, side, accept);
-        }
-    }
-
-    void connect(Multimap<BlockPos, iUniStorage<?>> endpoints, Multimap<iUniStorage<?>, iUniStorage<?>> result) {
-        // Start near endpoints. A disconnected run with no endpoints cannot contribute a pair.
-        for (var pos : endpoints.keySet()) {
-            start(pos, endpoints, result);
-            for (var side : DIRECTIONS) start(pos.relative(side), endpoints, result);
-        }
-    }
-
-    private void start(BlockPos pos, Multimap<BlockPos, iUniStorage<?>> endpoints,
-                       Multimap<iUniStorage<?>, iUniStorage<?>> result) {
-        for (var face : cell(pos).faces()) {
-            var start = new Track(pos, face);
-            if (visited.contains(start)) continue;
-            Set<iUniStorage<?>> component = new HashSet<>();
-            walk(start, track -> track.contacts(contact -> component.addAll(endpoints.get(contact))));
-            // Emit both directions within this component only. Storages are terminals, so
-            // touching two separate runs never lets the search jump from one to the other.
-            for (var from : component) {
-                for (var to : component) {
-                    if (!from.equals(to)) result.put(from, to);
-                }
+            switch (WireGeometry.edge(track.pos(), track.face(), side, this::cell)) {
+                case INSIDE -> accept.accept(new Track(track.pos(), side));
+                case STRAIGHT -> accept.accept(new Track(track.pos().relative(side), track.face()));
+                case OUTSIDE -> accept.accept(new Track(track.pos().relative(side).relative(track.face()), side.getOpposite()));
+                case NONE -> { }
             }
-        }
-    }
-
-    /** Follow one edge using the same corner and obstruction rules as WireShape. */
-    private void follow(Track track, Direction along, Consumer<Track> accept) {
-        // An inside corner turns onto a perpendicular face within the same block.
-        if (cell(track.pos()).faces().contains(along)) {
-            accept.accept(new Track(track.pos(), along));
-            return;
-        }
-        var next = track.pos().relative(along);
-        var adjacent = cell(next);
-        if (adjacent.faces().contains(track.face())) {
-            accept.accept(new Track(next, track.face()));
-        } else if (adjacent.air()) {
-            // An outside corner crosses open space to the next face on the same support.
-            var around = next.relative(track.face());
-            if (cell(around).faces().contains(along.getOpposite()))
-                accept.accept(new Track(around, along.getOpposite()));
         }
     }
 }

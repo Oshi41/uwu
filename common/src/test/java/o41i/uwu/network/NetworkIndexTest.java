@@ -28,6 +28,7 @@ import org.junit.jupiter.api.BeforeAll;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -239,11 +240,34 @@ class NetworkIndexTest {
     }
 
     @Test
+    void workerRequestsLeaveServerMembershipAndCachedRoutesIntact() {
+        var source = new BlockSource(null, BlockPos.ZERO);
+        network.onAdd(source, storage);
+        var cached = network.routes();
+
+        CompletableFuture.runAsync(() -> {
+            network.onRemoved(source, null);
+            network.onAdd(source.move(Direction.EAST), storage);
+            network.invalidateRoutes();
+            assertNotSame(cached, network.routes());
+            assertTrue(network.recalculateRoutes().all().findAny().isEmpty());
+        }).join();
+
+        assertSame(cached, network.routes());
+        assertEquals(1, network.size());
+        assertEquals(List.of(storage), network.storages(source).toList());
+        assertTrue(manager.fromSource(source.move(Direction.EAST)).findAny().isEmpty());
+    }
+
+    @Test
     void chunksCannotHoldStorageHandles() {
-        assertThrows(IllegalArgumentException.class,
-                () -> network.onAdd(new ChunkSource(null, new ChunkPos(0, 0)), storage));
+        var chunk = new ChunkSource(null, new ChunkPos(0, 0));
+        var routes = network.routes();
+        network.onAdd(chunk, storage);
 
         assertFalse(network.iterator().hasNext());
+        assertTrue(manager.fromSource(chunk).findAny().isEmpty());
+        assertSame(routes, network.routes());
     }
 
     @Test

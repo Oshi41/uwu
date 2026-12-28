@@ -15,6 +15,18 @@ import java.util.stream.Stream;
 public interface iNetwork extends iNBT, Iterable<iSource<?>> {
     NetworkKey id();
 
+    /** Number of registered sources, including dormant nodes. */
+    int size();
+
+    /** Current routes in deterministic selection order, recalculated on demand. */
+    iRoutes routes();
+
+    /** Force a new snapshot from registered handles and currently loaded wire faces. */
+    iRoutes recalculateRoutes();
+
+    /** Notify the network of an external connectivity change without calculating routes. */
+    void invalidateRoutes();
+
     Stream<iUniStorage<?>> storages(iSource<?> source);
 
     /** A null handle discovers storages or registers the source alone. */

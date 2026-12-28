@@ -6,6 +6,8 @@ import o41i.uwu.api.source.BlockSource;
 
 import java.util.*;
 
+import static o41i.uwu.wire.WireGeometry.isWire;
+
 /** One snapshot of the loaded wire components touched by a block or chunk change. */
 final class WireTopology {
     private final NetworkManager manager;
@@ -74,7 +76,7 @@ final class WireTopology {
         final Set<Network> owners = new LinkedHashSet<>();
 
         void add(WireRoutes.Track track) {
-            var source = new BlockSource(manager.level, track.pos());
+            var source = new BlockSource(manager.level(), track.pos());
             wires.computeIfAbsent(source, ignored -> EnumSet.noneOf(Direction.class)).add(track.face());
             for (var owner : manager.indexed(source)) {
                 include(owner);
@@ -83,8 +85,8 @@ final class WireTopology {
             }
             track.contacts(pos -> {
                 var state = manager.loadedState(pos);
-                if (state != null && state.hasBlockEntity() && !Network.isWire(state))
-                    endpoints.add(new BlockSource(manager.level, pos));
+                if (state != null && state.hasBlockEntity() && !isWire(state))
+                    endpoints.add(new BlockSource(manager.level(), pos));
             });
         }
     }

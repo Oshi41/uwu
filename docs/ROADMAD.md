@@ -34,7 +34,7 @@ This roadmap documents the current implementation and the next implementation st
 - Block-state change and chunk-status mixins.
 - Persistence of network keys and block/chunk membership.
 - Runtime storage handle discovery and rediscovery.
-- A wire routing primitive that calculates connected wire-face components, not yet integrated with `Network.getConnections`.
+- Per-network route snapshots with deterministic selection by source, resource category and storage handle.
 
 ### Resources
 
@@ -73,11 +73,11 @@ This roadmap documents the current implementation and the next implementation st
 
 **Goal:** turn reachability into a stable routing primitive.
 
-1. Introduce a dedicated route recalculation API.
-2. Index routes by network, source, resource, and storage.
-3. Define route invalidation on block, wire, entity, chunk, and storage changes.
-4. Add loaded-chunk checks during route calculation.
-5. Add route tests for:
+1. [x] Introduce a dedicated route recalculation API.
+2. [x] Index routes by network, source, resource, and storage.
+3. [x] Define route invalidation on block, wire, entity, chunk, and storage changes.
+4. [x] Add loaded-chunk checks during route calculation.
+5. [x] Add route tests for:
    - straight runs;
    - inside corners;
    - outside bends;
@@ -87,9 +87,11 @@ This roadmap documents the current implementation and the next implementation st
    - unloaded chunks;
    - split wire components;
    - multiple storage terminals.
-6. Separate geometry connectivity from network reachability to reduce duplicate rules.
-7. Add deterministic route ordering for transfer selection.
-8. Cache route results only where invalidation is complete and observable.
+6. [x] Separate geometry connectivity from network reachability to reduce duplicate rules.
+7. [x] Add deterministic route ordering for transfer selection.
+8. [x] Cache route results only where invalidation is complete and observable.
+
+See [route queries and invalidation](NETWORK.md#11-reachability-algorithm) for the API and cache lifetime.
 
 ## Phase 3: Add transfer scheduling
 

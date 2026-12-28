@@ -28,6 +28,7 @@ import o41i.uwu.network.NetworkManager;
 import o41i.uwu.network.WireRoutes;
 import o41i.uwu.wire.WireBlock;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -213,6 +214,14 @@ public final class NetworkChecks {
         level.setBlockAndUpdate(center.west(2).above(), Blocks.BARREL.defaultBlockState());
         test.assertTrue(east.storages(contact).count() == 1 && east.storages(barrel).count() == 0,
                 "Only the directly connected barrel should be available");
+        var other = new BlockSource(level, center.east(2).below());
+        level.setBlockAndUpdate(center.east(2).below(), Blocks.BARREL.defaultBlockState());
+        var routes = east.routes();
+        test.assertTrue(routes == east.routes() && routes.network().equals(east.id())
+                        && routes.from(contact).anyMatch(route -> route.to().source().equals(other)),
+                "Connected barrels did not have a cached route");
+        test.assertTrue(east.recalculateRoutes() != routes && east.routes().all().toList().equals(routes.all().toList()),
+                "Explicit recalculation changed route order");
         level.removeBlock(center, false);
         var left = manager.fromSource(restoredWire).findFirst().orElseThrow();
         var top = manager.fromSource(new BlockSource(level, center.north())).findFirst().orElseThrow();
@@ -221,16 +230,25 @@ public final class NetworkChecks {
                 "Breaking the bridge did not produce three distinct network keys");
         test.assertTrue(left.storages(contact).count() == 1 && manager.fromSource(contact).toList().equals(List.of(left)),
                 "The barrel stayed accessible across the broken bridge");
+        test.assertTrue(left.routes().from(contact).findAny().isEmpty() && right.routes().from(other).findAny().isEmpty(),
+                "Cached routes survived a split");
         level.setBlockAndUpdate(center, Blocks.BARREL.defaultBlockState());
         var shared = new BlockSource(level, center);
         test.assertTrue(manager.fromSource(shared).count() == 4,
                 "The shared barrel should attach independently to all four arms");
+        test.assertTrue(left.routes().from(contact).count() == 1
+                        && left.routes().from(contact).allMatch(route -> route.to().source().equals(shared)),
+                "A shared terminal routed across disconnected networks");
         level.removeBlock(center, false);
+        test.assertTrue(left.routes().from(contact).findAny().isEmpty(), "Removed storage retained a route");
         test.assertTrue(manager.fromSource(shared).findAny().isEmpty(), "Removed barrel remained indexed");
         level.setBlockAndUpdate(center, floor);
         test.assertTrue(manager.fromSource(restoredWire).toList().equals(
                         manager.fromSource(new BlockSource(level, center.east())).toList()),
                 "Repairing the bridge did not reunite both sides");
+        var repaired = manager.fromSource(restoredWire).findFirst().orElseThrow();
+        test.assertTrue(repaired.routes().from(contact).anyMatch(route -> route.to().source().equals(other)),
+                "Repaired bridge did not restore the route");
         level.removeBlock(center.west().below(), false);
         test.assertTrue(manager.fromSource(contact).findAny().isEmpty(),
                 "Breaking a support left its isolated inventory accessible");
@@ -249,6 +267,8 @@ public final class NetworkChecks {
         var remote = new ChunkPos(bridge);
         var path = List.of(start, start.east(), bridge, end.east(), end);
         var barrel = bridge.east();
+        var local = new BlockSource(level, start.west());
+        var farEnd = new BlockSource(level, end.west());
         var first = new BlockSource(level, start);
         var last = new BlockSource(level, end);
         var storage = new BlockSource(level, barrel);
@@ -256,17 +276,25 @@ public final class NetworkChecks {
                 .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
         for (var pos : path)
             test.assertTrue(level.isEmptyBlock(pos) && level.isEmptyBlock(pos.below()), "Chunk test area occupied");
-        test.assertTrue(level.isEmptyBlock(barrel), "Chunk test barrel area occupied");
+        test.assertTrue(level.isEmptyBlock(barrel) && level.isEmptyBlock(start.west()) && level.isEmptyBlock(end.west()),
+                "Chunk test barrel area occupied");
         try {
             for (var pos : path) {
                 level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
                 level.setBlockAndUpdate(pos, floor);
             }
             level.setBlockAndUpdate(barrel, Blocks.BARREL.defaultBlockState());
+            level.setBlockAndUpdate(start.west(), Blocks.BARREL.defaultBlockState());
+            level.setBlockAndUpdate(end.west(), Blocks.BARREL.defaultBlockState());
             var original = manager.fromSource(first).findFirst().orElseThrow();
             test.assertTrue(original.storages(storage).count() == 1, "Missing remote inventory");
+            test.assertTrue(original.routes().from(local).count() == 2, "Missing cross-chunk routes");
             manager.onChunkUnloaded(remote);
             try {
+                var localNetwork = manager.fromSource(local).findFirst().orElseThrow();
+                test.assertTrue(localNetwork.routes().from(local).findAny().isEmpty()
+                                && manager.fromSource(farEnd).findFirst().orElseThrow().routes().from(farEnd).findAny().isEmpty(),
+                        "Loaded terminals routed through the unloaded bridge");
                 test.assertTrue(original.storages(storage).findAny().isEmpty(), "Remote handle survived unload");
                 test.assertTrue(manager.fromSource(first).findFirst().orElseThrow() !=
                         manager.fromSource(last).findFirst().orElseThrow(), "Unloaded bridge still connects its ends");
@@ -274,9 +302,12 @@ public final class NetworkChecks {
                 manager.onChunkLoaded(remote);
             }
             var restored = manager.fromSource(first).findFirst().orElseThrow();
+            test.assertTrue(restored.routes().from(local).count() == 2, "Reload did not restore cross-chunk routes");
             test.assertTrue(manager.fromSource(last).toList().equals(List.of(restored))
                             && restored.storages(storage).count() == 1, "Reload did not restore bridge and inventory");
         } finally {
+            level.removeBlock(start.west(), false);
+            level.removeBlock(end.west(), false);
             level.removeBlock(barrel, false);
             for (var pos : path) {
                 level.removeBlock(pos, false);
@@ -322,10 +353,35 @@ public final class NetworkChecks {
         level.removeBlock(wirePos.west(), false);
         test.assertTrue(manager.fromSource(source).count() == 2,
                 "Opposite faces stayed connected after losing the side support");
+        var selected = new HashSet<WireRoutes.Track>();
+        var floor = new WireRoutes.Track(wirePos, Direction.DOWN);
+        WireRoutes.visitConnected(level, wire, floor, selected::add);
+        test.assertTrue(selected.equals(Set.of(floor)), "Probe traversal included the disconnected ceiling face");
         level.setBlockAndUpdate(wirePos.west(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(wirePos, joined);
+        WireRoutes.visitConnected(level, wire, floor, selected::add);
+        test.assertTrue(selected.size() == 3, "Probe traversal missed reconnected faces");
         test.assertTrue(manager.fromSource(source).count() == 1, "Restoring the side face left duplicate networks");
 
+        var active = manager.fromSource(source).findFirst().orElseThrow();
+        var terminal = new BlockSource(level, wirePos.south());
+        var custom = new Probe();
+        var moving = new ItemEntity(level, wirePos.getX() + 0.5, wirePos.getY() + 0.5, wirePos.getZ() + 0.5,
+                new ItemStack(Items.STONE));
+        level.addFreshEntity(moving);
+        var mobile = new EntitySource<>(moving);
+        active.onAdd(mobile, null);
+        test.assertTrue(active.routes().all().findAny().isEmpty(), "Lone entity routed to itself");
+        active.onAdd(terminal, custom);
+        test.assertTrue(active.routes().from(custom).count() == 1, "Added handle did not reach entity");
+        moving.setPos(moving.getX() + 4, moving.getY(), moving.getZ());
+        test.assertTrue(active.routes().from(custom).findAny().isEmpty(), "Entity motion left a stale route");
+        moving.setPos(moving.getX() - 4, moving.getY(), moving.getZ());
+        test.assertTrue(active.routes().from(mobile).count() == 1, "Returning entity did not restore its route");
+        active.onRemoved(terminal, custom);
+        test.assertTrue(active.routes().all().findAny().isEmpty(), "Removed handle left a stale route");
+        active.onRemoved(mobile, null);
+        moving.discard();
         level.removeBlock(wirePos, false);
         test.assertTrue(manager.fromSource(source).findAny().isEmpty(),
                 "Wire block removal did not unregister the block source");
