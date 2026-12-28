@@ -18,13 +18,14 @@ import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.network.iRoutes;
 import o41i.uwu.api.network.iRoutes.Endpoint;
-import o41i.uwu.api.source.*;
+import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.source.ChunkSource;
+import o41i.uwu.api.source.EntitySource;
+import o41i.uwu.api.source.iSource;
 import o41i.uwu.wire.WireGeometry;
 import o41i.uwu.wire.WireGeometry.Cell;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.util.*;
 import java.util.stream.Stream;
@@ -35,7 +36,6 @@ import static o41i.uwu.wire.WireGeometry.isWire;
  * Source identity survives chunk unloads independently of runtime storage handles.
  */
 public abstract class Network implements iNetwork {
-    private static final Logger LOG = LoggerFactory.getLogger(Network.class);
     private final iNetworkManager manager;
     private final NetworkKey id;
     private iRoutes cachedRoutes;
@@ -112,7 +112,7 @@ public abstract class Network implements iNetwork {
 
     private boolean onServerThread() {
         if (manager.isOwnerThread()) return true;
-        LOG.error("Ignoring access to {} outside the server thread on {}", id.name(), Thread.currentThread().getName());
+        UwuModCommon.LOG.error("Ignoring access to {} outside the server thread on {}", id.name(), Thread.currentThread().getName());
         return false;
     }
 
@@ -202,7 +202,7 @@ public abstract class Network implements iNetwork {
     @Override
     public void onAdd(iSource<?> source, @Nullable iUniStorage<?> storage) {
         if (source instanceof ChunkSource && storage != null) {
-            LOG.error("Ignoring storage registration on a chunk in {}", id.name());
+            UwuModCommon.LOG.error("Ignoring storage registration on a chunk in {}", id.name());
             return;
         }
         if (!beginChange()) return;

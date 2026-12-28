@@ -1,9 +1,9 @@
 package o41i.uwu.api;
 
-import net.minecraft.resources.ResourceLocation;
+import o41i.uwu.api.transfer.iWireResource;
 
 public interface iUniStack<T> {
-    ResourceLocation resourceId();
+    iWireResource<T> resource();
 
     T underlying();
 

@@ -1,9 +1,9 @@
 package o41i.uwu.transfer;
 
-import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
+import o41i.uwu.api.transfer.iWireResource;
 
 public final class ItemStackUniStack implements iUniStack<ItemStack> {
     private final ItemStack stack;
@@ -13,8 +13,8 @@ public final class ItemStackUniStack implements iUniStack<ItemStack> {
     }
 
     @Override
-    public ResourceLocation resourceId() {
-        return BuiltInRegistries.ITEM.getKey(stack.getItem());
+    public iWireResource<ItemStack> resource() {
+        return UwuModCommon.ItemResource.get();
     }
 
     @Override

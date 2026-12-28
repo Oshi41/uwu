@@ -12,18 +12,10 @@ import o41i.uwu.wire.WireGeometry;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
-import java.util.function.Consumer;
 
 public final class WireProbeItem extends Item {
-    private static Consumer<Track> clientSelection = track -> {
-    };
-
     public WireProbeItem(Properties properties) {
         super(properties);
-    }
-
-    public static void onClientSelection(Consumer<Track> handler) {
-        clientSelection = handler;
     }
 
     @Nullable
@@ -44,8 +36,9 @@ public final class WireProbeItem extends Item {
         var track = clickedTrack(context);
         if (track == null) return InteractionResult.PASS;
         var level = context.getLevel();
+
         if (level.isClientSide()) {
-            clientSelection.accept(track);
+            o41i.uwu.client.WireNetworkHighlight.select(track);
             return InteractionResult.SUCCESS;
         }
 
