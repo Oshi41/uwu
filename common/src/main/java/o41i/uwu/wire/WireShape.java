@@ -15,6 +15,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.wire.WireGeometry.Cell;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,13 +51,13 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     }
 
     public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face,
-                               Set<Direction> connectorDirections, ResourceLocation resource, Lane lane) {
+                               Set<Direction> connectorDirections, ResourceLocation resource, Slot slot) {
         Direction u = firstTangent(face);
         Direction v = u.getClockWise(face.getAxis());
         var origin = resource == null ? Cell.of(state) : resourceCell(level, pos, state, resource);
         Function<BlockPos, Cell> read = target -> target.equals(pos) ? origin
                 : resource == null ? neighbor(level, target) : resourceNeighbor(level, target, resource);
-        Layout layout = new Layout(face, lane,
+        Layout layout = new Layout(face, slot,
                 end(pos, face, u, read, connectorDirections),
                 end(pos, face, u.getOpposite(), read, connectorDirections),
                 end(pos, face, v, read, connectorDirections),
@@ -103,22 +104,34 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
         return Cell.of(level.getBlockState(pos));
     }
 
-    // The two spare slots can be assigned explicitly to additional resource IDs.
-    public enum Lane {
-        ITEM(-1, -1), FLUID(1, 1), EXTRA_A(-1, 1), EXTRA_B(1, -1);
+    public record Slot(int index, int count) {
+        public Slot {
+            if (count < 1 || index < 0 || index >= count) throw new IllegalArgumentException("Invalid wire slot");
+        }
 
-        final int first;
-        final int second;
+        public static Map<ResourceLocation, Slot> forResources(Set<ResourceLocation> resources) {
+            List<ResourceLocation> sorted = resources.stream().sorted(java.util.Comparator.comparing(ResourceLocation::toString)).toList();
+            var result = new java.util.HashMap<ResourceLocation, Slot>();
+            for (int i = 0; i < sorted.size(); i++) result.put(sorted.get(i), new Slot(i, sorted.size()));
+            return Map.copyOf(result);
+        }
 
-        Lane(int first, int second) {
-            this.first = first;
-            this.second = second;
+        double spacing() {
+            return 0.375 / count;
+        }
+
+        double first() {
+            return (index - (count - 1) / 2.0) * spacing();
+        }
+
+        double second() {
+            return first();
         }
     }
 
     enum End {STOP, EDGE, CONNECTOR, WRAP}
 
-    record Layout(Direction face, Lane lane, End forward, End back, End right, End left) {
+    record Layout(Direction face, Slot slot, End forward, End back, End right, End left) {
         private static AABB extend(AABB box, Direction direction, End end, double radius, double height) {
             if (end == End.STOP) return box;
             double length = direction.getAxisDirection() == Direction.AxisDirection.POSITIVE
@@ -129,7 +142,7 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
         }
 
         WireShape build() {
-            double scale = lane == null ? 1 : 0.5;
+            double scale = slot == null ? 1 : Math.min(0.5, slot.spacing() * 0.4 / HALF_WIDTH);
             return new WireShape(face, layer(HALF_WIDTH * scale, HEIGHT), layer(STRIPE_HALF_WIDTH * scale, STRIPE_HEIGHT));
         }
 
@@ -143,9 +156,9 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
             Direction u = firstTangent(face);
             Direction v = u.getClockWise(face.getAxis());
             Vec3 midpoint = new Vec3(0.5, 0.5, 0.5).relative(face, (1 - height) / 2);
-            if (lane != null) {
-                double first = lane.first / 16.0;
-                double second = lane.second / 16.0;
+            if (slot != null) {
+                double first = slot.first();
+                double second = slot.second();
                 midpoint = switch (face.getAxis()) {
                     case X -> midpoint.add(0, first, second);
                     case Y -> midpoint.add(first, 0, second);

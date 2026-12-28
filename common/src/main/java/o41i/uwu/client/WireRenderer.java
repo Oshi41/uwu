@@ -122,11 +122,13 @@ public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implem
         var level = wire.getLevel();
         if (level == null) return;
         var connectors = WireConnector.attached(level, wire.getBlockPos(), wire.getBlockState());
+        var registry = UwuModCommon.WireResourcesRegistry.vanilla();
+        var slots = WireShape.Slot.forResources(registry == null ? Set.of() : registry.keySet());
         for (var resourceId : wire.wireResources()) {
             boolean item = resourceId.equals(UwuModCommon.ItemResource.id());
             boolean fluid = resourceId.equals(UwuModCommon.FluidResource.id());
-            // Additional resource IDs need an explicit assignment to one of the spare lanes.
-            WireShape.Lane lane = fluid ? WireShape.Lane.FLUID : WireShape.Lane.ITEM;
+            var slot = slots.get(resourceId);
+            if (slot == null) continue;
             var resource = UwuModCommon.WireResourcesRegistry.get(resourceId);
             int color = item || fluid || resource == null ? NORMAL_COLOR
                     : 0xFF000000 | (resource.color() & 0xFFFFFF);
@@ -136,7 +138,7 @@ public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implem
                 for (var connector : connectors) {
                     if (connector.face() == face) directions.add(connector.direction());
                 }
-                WireShape part = WireShape.at(wire.getBlockState(), level, wire.getBlockPos(), face, directions, resourceId, lane);
+                WireShape part = WireShape.at(wire.getBlockState(), level, wire.getBlockPos(), face, directions, resourceId, slot);
                 for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
                     v.draw(pose.last(), vertices, light, overlay, color);
                 }
