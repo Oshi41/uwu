@@ -25,7 +25,7 @@ import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.wire.iWireBlock;
-import o41i.uwu.network.NetworkManager;
+import o41i.uwu.network.ServerNetworkManager;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireConnector;
 import o41i.uwu.wire.WireEntity;
@@ -56,7 +56,7 @@ public final class WireChecks {
     public static void placement(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(1, 2, 1));
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var chunk = new ChunkSource(level, new ChunkPos(pos));
         var existingNetworks = manager.fromSource(chunk).toList();
         var player = test.makeMockPlayer(GameType.SURVIVAL);
@@ -139,7 +139,7 @@ public final class WireChecks {
         test.assertTrue(floor.getShape(level, pos).bounds().equals(pad), "Wire crossed a solid obstruction");
         test.assertTrue(wireEntity.findConnectedNetworkPositions().size() == 1,
                 "Network search crossed a solid obstruction");
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var topSource = new BlockSource(level, pos);
         var cornerSource = new BlockSource(level, corner);
         test.assertTrue(!manager.fromSource(topSource).toList().equals(manager.fromSource(cornerSource).toList()),

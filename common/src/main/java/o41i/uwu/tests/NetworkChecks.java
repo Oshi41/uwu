@@ -25,7 +25,7 @@ import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.ItemStackSource;
 import o41i.uwu.api.transfer.iTransferResult;
 import o41i.uwu.item.WireProbeItem;
-import o41i.uwu.network.NetworkManager;
+import o41i.uwu.network.ServerNetworkManager;
 import o41i.uwu.network.WireRoutes;
 import o41i.uwu.wire.WireBlock;
 
@@ -38,7 +38,7 @@ public final class NetworkChecks {
 
     public static void sources(GameTestHelper test) {
         var level = test.getLevel();
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var pos = test.absolutePos(new BlockPos(1, 2, 1));
         level.setBlockAndUpdate(pos, Blocks.CHEST.defaultBlockState());
         var itemResource = UwuModCommon.WireResourcesRegistry.get(UwuModCommon.rc("item"));
@@ -171,7 +171,7 @@ public final class NetworkChecks {
 
     public static void merge(GameTestHelper test) {
         var level = test.getLevel();
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var center = test.absolutePos(new BlockPos(2, 2, 2));
         var wire = UwuModCommon.WireBlock.get().defaultBlockState();
         var floor = wire.setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
@@ -258,7 +258,7 @@ public final class NetworkChecks {
 
     public static void chunks(GameTestHelper test) {
         var level = test.getLevel();
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var origin = test.absolutePos(new BlockPos(1, 16, 1));
         var chunk = new ChunkPos(origin);
         // Keep the U-shaped bridge above the test structures and straddle a real chunk edge.
@@ -320,7 +320,7 @@ public final class NetworkChecks {
 
     public static void lifecycle(GameTestHelper test) {
         var level = test.getLevel();
-        var manager = NetworkManager.create(level);
+        var manager = ServerNetworkManager.create(level);
         var wirePos = test.absolutePos(new BlockPos(1, 2, 1));
         level.setBlockAndUpdate(wirePos.below(), Blocks.STONE.defaultBlockState());
         level.setBlockAndUpdate(wirePos.west(), Blocks.STONE.defaultBlockState());

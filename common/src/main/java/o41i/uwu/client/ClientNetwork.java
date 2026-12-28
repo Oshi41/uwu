@@ -11,7 +11,7 @@ import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.wire.iWireBlock;
 import o41i.uwu.api.wire.iWireBlockEntity;
-import o41i.uwu.network.WireRoutes;
+import o41i.uwu.network.WireRoutes.Track;
 import o41i.uwu.util.UwuUtils;
 import o41i.uwu.wire.WireShape;
 
@@ -27,29 +27,25 @@ record ClientNetwork(Map<BlockPos, List<WireShape>> wires, Map<BlockPos, VoxelSh
         return Sets.union(wires.keySet(), storages.keySet());
     }
 
-    static ClientNetwork capture(ClientLevel level, WireRoutes.Track selected, Vec3 center, double range) {
-        var target = selected.pos();
-        if (!UwuUtils.isChunkLoaded(level, target)) return EMPTY;
-        var blockEntity = level.getBlockEntity(target);
-        if (!iWireBlock.is(blockEntity)) return EMPTY;
+    static ClientNetwork capture(ClientLevel level, Set<Track> component, Vec3 center, double range) {
         var faces = new HashMap<BlockPos, Set<Direction>>();
         var contacts = new HashSet<BlockPos>();
-        WireRoutes.visitConnectedWithinRange(level, level.getBlockState(target).getBlock(), selected,
-                center, range, track -> {
-                    faces.computeIfAbsent(track.pos(), ignored -> EnumSet.noneOf(Direction.class)).add(track.face());
-                    track.contacts(contacts::add);
-                });
+        double rangeSquared = range * range;
+        for (var track : component) {
+            if (track.pos().getCenter().distanceToSqr(center) > rangeSquared) continue;
+            faces.computeIfAbsent(track.pos(), ignored -> EnumSet.noneOf(Direction.class)).add(track.face());
+            track.contacts(contacts::add);
+        }
 
         var wires = new HashMap<BlockPos, List<WireShape>>();
         faces.forEach((pos, reached) -> {
             var member = level.getBlockEntity(pos);
-            if (member instanceof iWireBlockEntity wireMember) {
+            if (iWireBlock.is(member) && member instanceof iWireBlockEntity wireMember) {
                 wires.put(pos, wireMember.visibleParts().stream()
                         .filter(part -> reached.contains(part.face())).toList());
             }
         });
         var storages = new HashMap<BlockPos, VoxelShape>();
-        double rangeSquared = range * range;
         for (var pos : contacts) {
             if (faces.containsKey(pos)
                     || pos.getCenter().distanceToSqr(center) > rangeSquared

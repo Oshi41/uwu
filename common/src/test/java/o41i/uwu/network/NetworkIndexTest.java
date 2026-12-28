@@ -16,6 +16,8 @@ import net.minecraft.world.level.ChunkPos;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.NetworkKey;
+import o41i.uwu.api.network.iNetwork;
+import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.*;
 import o41i.uwu.api.transfer.iTransferResult;
 import o41i.uwu.api.transfer.iWireResource;
@@ -36,8 +38,8 @@ class NetworkIndexTest {
         Bootstrap.bootStrap();
     }
 
-    private final NetworkManager manager = new NetworkManager(null);
-    private final Network network = manager.create(new NetworkKey(new ChunkPos(-2, 3), 42));
+    private final ServerNetworkManager manager = new ServerNetworkManager(null);
+    private final iNetwork network = manager.create(new NetworkKey(new ChunkPos(-2, 3), 42));
     private final Storage storage = new Storage();
 
     private static final class UwuResource {
@@ -45,6 +47,19 @@ class NetworkIndexTest {
                 ResourceLocation.fromNamespaceAndPath("uwu", "item");
         private static final ResourceLocation FLUID =
                 ResourceLocation.fromNamespaceAndPath("uwu", "fluid");
+    }
+
+    @Test
+    void managerOperationsAreAvailableThroughInterface() {
+        iNetworkManager access = manager;
+        var source = new BlockSource(null, BlockPos.ZERO);
+        network.onAdd(source, storage);
+        manager.setDirty(false);
+
+        assertSame(network, access.fromSource(source).findFirst().orElseThrow());
+        assertSame(network, access.merge(Set.of(network)));
+        access.markDirty();
+        assertTrue(manager.isDirty());
     }
 
     @Test

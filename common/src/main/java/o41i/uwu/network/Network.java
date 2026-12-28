@@ -46,10 +46,18 @@ public abstract class Network implements iNetwork {
     private final Map<iSource<?>, Node> perSource = new HashMap<>();
     private final SetMultimap<ChunkSource, iSource<?>> sourcesByChunk = HashMultimap.create();
 
-    void absorb(Network other) {
-        if (!beginChange()) return;
-        for (var source : List.copyOf(other.perSource.keySet())) {
-            var original = other.perSource.get(source);
+    @Override
+    public void absorb(iNetwork other) {
+        if (!beginChange())
+            return;
+
+        if (!(other instanceof Network sourceNetwork)) {
+            UwuModCommon.LOG.warn("Only server network implementations can be merged");
+            return;
+        }
+
+        for (var source : List.copyOf(sourceNetwork.perSource.keySet())) {
+            var original = sourceNetwork.perSource.get(source);
             var prior = perSource.get(source);
             var target = register(source);
             if (prior == null) target.legacyBlock = original.legacyBlock;
@@ -62,7 +70,7 @@ public abstract class Network implements iNetwork {
                     continue;
                 if (target.add(handle.storage(), handle.supplied())) afterAdd(source, handle.storage());
             }
-            other.onRemoved(source, null);
+            sourceNetwork.onRemoved(source, null);
         }
     }
 
@@ -340,7 +348,8 @@ public abstract class Network implements iNetwork {
         if (onServerThread() && contacts(source, neighbour)) refreshNeighbour(neighbour);
     }
 
-    boolean contacts(BlockSource wire, BlockSource endpoint) {
+    @Override
+    public boolean contacts(BlockSource wire, BlockSource endpoint) {
         var node = perSource.get(wire);
         if (node == null || manager.loadedState(wire.get()) == null) return false;
         var offset = endpoint.get().subtract(wire.get());
@@ -349,21 +358,25 @@ public abstract class Network implements iNetwork {
         return node.faces.stream().anyMatch(face -> WireGeometry.contacts(face, side));
     }
 
-    Set<Direction> faces(BlockSource source) {
+    @Override
+    public Set<Direction> faces(BlockSource source) {
         var node = perSource.get(source);
         return node == null ? Set.of() : node.faces;
     }
 
-    boolean hasWires() {
+    @Override
+    public boolean hasWires() {
         return perSource.values().stream().anyMatch(node -> !node.faces.isEmpty());
     }
 
-    Set<iSource<?>> inChunk(ChunkSource chunk) {
+    @Override
+    public Set<iSource<?>> inChunk(ChunkSource chunk) {
         return Set.copyOf(sourcesByChunk.get(chunk));
     }
 
     // Only the loaded part is being reconciled. Dormant sources stay indexed until their chunk returns.
-    void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints) {
+    @Override
+    public void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints) {
         if (!beginChange()) return;
         for (var source : List.copyOf(perSource.keySet())) {
             if (!(source instanceof BlockSource block) || wires.containsKey(block)) continue;

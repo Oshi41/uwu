@@ -1,5 +1,6 @@
 package o41i.uwu.api.network;
 
+import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.data.iNBT;
 import o41i.uwu.api.iUniStorage;
@@ -8,6 +9,8 @@ import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
@@ -52,4 +55,34 @@ public interface iNetwork extends iNBT, Iterable<iSource<?>> {
 
     void onLoad(ChunkSource chunkSource);
     void onUnload(ChunkSource chunkSource);
+
+    /**
+     * Wire faces currently owned by this network at a block source.
+     */
+    Set<Direction> faces(BlockSource source);
+
+    /**
+     * Whether a wire source contacts an adjacent endpoint.
+     */
+    boolean contacts(BlockSource wire, BlockSource endpoint);
+
+    /**
+     * Whether any source currently contributes wire topology.
+     */
+    boolean hasWires();
+
+    /**
+     * Sources indexed under the given chunk.
+     */
+    Set<iSource<?>> inChunk(ChunkSource chunkSource);
+
+    /**
+     * Reconcile the loaded wire and storage sources after a topology rebuild.
+     */
+    void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints);
+
+    /**
+     * Merge another network's source registrations into this network.
+     */
+    void absorb(iNetwork other);
 }

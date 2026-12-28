@@ -124,7 +124,7 @@ class NetworkRoutesTest {
 
     @Test
     void missingChunkCannotSupplyWireOrStorage() {
-        var manager = new NetworkManager(null);
+        var manager = new ServerNetworkManager(null);
         var network = manager.create(key);
         network.onAdd(new BlockSource(null, origin), new Storage(ITEM));
         network.onAdd(new BlockSource(null, origin.east()), new Storage(ITEM));

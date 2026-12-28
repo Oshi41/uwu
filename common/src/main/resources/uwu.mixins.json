@@ -5,7 +5,11 @@
   "refmap": "${mod_id}.refmap.json",
   "compatibilityLevel": "JAVA_18",
   "mixins": ["ChunkMapMixin", "ServerLevelMixin"],
-  "client": [],
+  "client": [
+    "ClientChunkCacheMixin",
+    "ClientLevelMixin",
+    "LevelBlockChangeMixin"
+  ],
   "server": [],
   "injectors": {
     "defaultRequire": 1

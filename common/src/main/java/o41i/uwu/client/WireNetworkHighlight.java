@@ -5,7 +5,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.phys.Vec3;
 import o41i.uwu.UwuModCommon;
+import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.transfer.iWireResource;
 import o41i.uwu.api.wire.iWireBlock;
 import o41i.uwu.api.wire.iWireBlockEntity;
@@ -18,28 +20,30 @@ import java.util.Optional;
 import java.util.Set;
 
 public final class WireNetworkHighlight {
-    private static final long REFRESH_INTERVAL_TICKS = 6;
-
     private static Selection selection;
+    private static ClientNetwork network = ClientNetwork.EMPTY;
+    private static long revision;
 
     private WireNetworkHighlight() {
     }
-    private static ClientNetwork network = ClientNetwork.EMPTY;
-    private static long lastRefreshTick = Long.MIN_VALUE;
-    private static long revision;
 
     public static void select(@Nullable Track track) {
         clearSelection();
         if (track == null) return;
 
-        var level = Minecraft.getInstance().level;
-        if (!UwuUtils.isChunkLoaded(level, track.pos())) return;
+        var minecraft = Minecraft.getInstance();
+        var level = minecraft.level;
+        var player = minecraft.player;
+        if (player == null || !UwuUtils.isChunkLoaded(level, track.pos())) return;
 
         var blockEntity = level.getBlockEntity(track.pos());
         if (!iWireBlock.is(blockEntity) || !(blockEntity instanceof iWireBlockEntity wire)) return;
+        var manager = iNetworkManager.get(level);
+        if (manager == null) return;
 
-        selection = new Selection(track, wire);
-        update();
+        long range = UwuModCommon.CONFIG.wireProbRange.get();
+        selection = new Selection(track, wire, player.position(), player.blockPosition(), range);
+        refreshNetwork(level, manager);
     }
 
     public static void update() {
@@ -55,18 +59,21 @@ public final class WireNetworkHighlight {
             return;
         }
 
-        long tick = level.getGameTime();
-        if (network != ClientNetwork.EMPTY && tick - lastRefreshTick < REFRESH_INTERVAL_TICKS) return;
+        var centerBlock = player.blockPosition();
+        if (centerBlock.equals(current.centerBlock()) && range == current.range()) return;
 
-        lastRefreshTick = tick;
-        var next = ClientNetwork.capture(level, current.track(), player.position(), range);
-        if (next.wires().isEmpty()) {
-            clearSelection();
-            return;
-        }
+        selection = new Selection(current.track(), current.anchor(), player.position(), centerBlock, range);
+        var manager = iNetworkManager.get(level);
+        if (manager != null)
+            refreshNetwork(level, manager);
+        else clearSelection();
+    }
 
-        if (!next.equals(network)) revision++;
-        network = next;
+    static void networkChanged(iNetworkManager manager, Set<Track> changed) {
+        var current = selection;
+        var level = Minecraft.getInstance().level;
+        if (current != null && changed.contains(current.track()) && level == manager.level())
+            refreshNetwork(level, manager);
     }
 
     private static boolean isSelectionValid(Player player, ClientLevel level, Selection current, long range) {
@@ -81,6 +88,19 @@ public final class WireNetworkHighlight {
                 && !blockEntity.isRemoved()
                 && player.isHolding(iWireProbe::is)
                 && player.distanceToSqr(pos.getCenter()) <= (double) range * range;
+    }
+
+    private static void refreshNetwork(ClientLevel level, iNetworkManager manager) {
+        var current = selection;
+        if (current == null) return;
+        var tracks = manager.nodesNear(current.track(), current.center(), current.range());
+        var next = ClientNetwork.capture(level, tracks, current.center(), current.range());
+        if (next.wires().isEmpty()) {
+            clearSelection();
+            return;
+        }
+        if (!next.equals(network)) revision++;
+        network = next;
     }
 
     public static BlockPos target() {
@@ -109,7 +129,7 @@ public final class WireNetworkHighlight {
         }
 
         return resourceColor(Optional.ofNullable(selection)
-                .map(x -> x.anchor)
+                .map(Selection::anchor)
                 .orElse(null));
     }
 
@@ -131,6 +151,6 @@ public final class WireNetworkHighlight {
         return revision;
     }
 
-    private record Selection(Track track, iWireBlockEntity anchor) {
+    private record Selection(Track track, iWireBlockEntity anchor, Vec3 center, BlockPos centerBlock, long range) {
     }
 }

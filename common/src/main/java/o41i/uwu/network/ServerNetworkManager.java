@@ -37,31 +37,30 @@ import java.util.stream.Stream;
  * <p>This manager is server authoritative: block callbacks update live membership here,
  * while {@link WireTopology} reparents connected wire components after changes.</p>
  */
-public final class NetworkManager extends SavedData implements iNetworkManager {
+public final class ServerNetworkManager extends SavedData implements iNetworkManager {
+    private static final Comparator<iNetwork> SURVIVOR_PRIORITY = Comparator
+            .comparingLong((iNetwork network) -> network.id().ticks())
+            .thenComparing(Comparator.comparingInt(iNetwork::size).reversed())
+            .thenComparingLong(network -> network.id().position().toLong());
     private final ServerLevel level;
     private final Thread ownerThread;
-    private long sequence;
     private final LongOpenHashSet loadedChunks = new LongOpenHashSet();
-    private static final Comparator<Network> SURVIVOR_PRIORITY = Comparator
-            .comparingLong((Network network) -> network.id().ticks())
-            .thenComparing(Comparator.comparingInt(Network::size).reversed())
-            .thenComparingLong(network -> network.id().position().toLong());
+    private final SetMultimap<iSource<?>, iNetwork> networksBySource = HashMultimap.create();
+    private long sequence;
 
-    private final SetMultimap<iSource<?>, Network> networksBySource = HashMultimap.create();
+    ServerNetworkManager(ServerLevel level) {
+        this.level = level;
+        ownerThread = level == null ? Thread.currentThread() : level.getServer().getRunningThread();
+    }
 
-    public static NetworkManager create(ServerLevel level) {
-        var factory = new Factory<>(() -> new NetworkManager(level),
+    public static iNetworkManager create(ServerLevel level) {
+        var factory = new Factory<>(() -> new ServerNetworkManager(level),
                 (tag, registries) -> {
-                    var manager = new NetworkManager(level);
+                    var manager = new ServerNetworkManager(level);
                     manager.loadAdditional(tag, registries);
                     return manager;
                 }, DataFixTypes.SAVED_DATA_COMMAND_STORAGE);
         return level.getDataStorage().computeIfAbsent(factory, UwuModCommon.MOD_ID + "-networks");
-    }
-
-    NetworkManager(ServerLevel level) {
-        this.level = level;
-        ownerThread = level == null ? Thread.currentThread() : level.getServer().getRunningThread();
     }
 
     @Override
@@ -75,14 +74,14 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     @Override
-    public MinecraftServer server() {
+    public @Nullable MinecraftServer server() {
         return level == null ? null : level.getServer();
     }
 
     @Override
     public Stream<iNetwork> fromSource(iSource<?> source) {
         // Event callbacks may unregister the very source being dispatched.
-        return List.<iNetwork>copyOf(networksBySource.get(source)).stream();
+        return List.copyOf(networksBySource.get(source)).stream();
     }
 
     @Override
@@ -95,31 +94,12 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     @Override
-    public Network create(BlockPos pos) {
+    public iNetwork create(BlockPos pos) {
         return create(new NetworkKey(new ChunkPos(pos), level.getGameTime(), ++sequence));
     }
 
-    Network create(NetworkKey id) {
+    iNetwork create(NetworkKey id) {
         return new ServerNetwork(id);
-    }
-
-    /** Only the server owns saved membership and the source-to-network index. */
-    private final class ServerNetwork extends Network {
-        ServerNetwork(NetworkKey id) {
-            super(NetworkManager.this, id);
-        }
-
-        @Override
-        protected void afterAdd(iSource<?> source) {
-            networksBySource.put(source, this);
-            setDirty();
-        }
-
-        @Override
-        protected void afterRemove(iSource<?> source) {
-            if (!hasSource(source)) networksBySource.remove(source, this);
-            setDirty();
-        }
     }
 
     @Nullable
@@ -133,10 +113,11 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         return chunk == null ? null : chunk.getBlockState(pos);
     }
 
-    Set<Network> indexed(iSource<?> source) {
+    Set<iNetwork> indexed(iSource<?> source) {
         return networksBySource.get(source);
     }
 
+    @Override
     public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
         boolean wire = iWireBlock.is(before) || iWireBlock.is(after);
         if (!wire && networksBySource.isEmpty()) return;
@@ -163,7 +144,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         if (before.isAir() && iWireBlock.is(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
             var faces = MultifaceBlock.availableFaces(after);
             if (faces.size() == 1) {
-                var owners = new LinkedHashSet<Network>();
+                var owners = new LinkedHashSet<iNetwork>();
                 var routes = new WireRoutes(this::wireCell);
                 routes.neighbours(new WireRoutes.Track(pos, faces.iterator().next()), track -> {
                     var block = new BlockSource(level, track.pos());
@@ -227,7 +208,8 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         return seeds;
     }
 
-    Network merge(Set<Network> connected) {
+    @Override
+    public iNetwork merge(Set<iNetwork> connected) {
         // Prefer the oldest network, then the one with the most sources, so merges are
         // deterministic and preserve the most stable identity when several components join.
         var survivor = Collections.min(connected, SURVIVOR_PRIORITY);
@@ -235,6 +217,11 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             if (network != survivor) survivor.absorb(network);
         }
         return survivor;
+    }
+
+    @Override
+    public void markDirty() {
+        setDirty();
     }
 
     @Override
@@ -282,5 +269,26 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         loadAdditional(tag, registries, server());
+    }
+
+    /**
+     * Only the server owns saved membership and the source-to-network index.
+     */
+    private final class ServerNetwork extends Network {
+        ServerNetwork(NetworkKey id) {
+            super(ServerNetworkManager.this, id);
+        }
+
+        @Override
+        protected void afterAdd(iSource<?> source) {
+            networksBySource.put(source, this);
+            setDirty();
+        }
+
+        @Override
+        protected void afterRemove(iSource<?> source) {
+            if (!hasSource(source)) networksBySource.remove(source, this);
+            setDirty();
+        }
     }
 }
