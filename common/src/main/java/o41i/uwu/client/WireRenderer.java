@@ -50,34 +50,21 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
 
     private final Map<WireShape, Vertex[]> meshes = new IdentityHashMap<>();
     private long outlineRevision = Long.MIN_VALUE;
-    private List<Line> outlineMesh = List.of();
+    private List<ColoredLine> outlineMesh = List.of();
 
     public WireRenderer(BlockEntityRendererProvider.Context context) {}
 
-    @Override
-    public void render(WireEntity wire, float partialTick, PoseStack pose,
-                       MultiBufferSource buffers, int light, int overlay) {
-        VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
-        for (WireShape part : wire.visibleParts()) {
-            for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
-                v.draw(pose.last(), vertices, light, overlay, NORMAL_COLOR);
-            }
-        }
-
-        if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {
-            long revision = WireNetworkHighlight.revision();
-            if (revision != outlineRevision) {
-                outlineMesh = bakeNetworkOutline(WireNetworkHighlight.network());
-                outlineRevision = revision;
-            }
-        }
-        if (!outlineMesh.isEmpty() && wire.getBlockPos().equals(WireNetworkHighlight.target())) {
-            VertexConsumer outlineVertices = buffers.getBuffer(XRAY_LINES);
-            int outlineColor = WireNetworkHighlight.color();
-            for (Line line : outlineMesh) {
-                line.draw(pose.last(), outlineVertices, outlineColor, wire.getBlockPos());
-            }
-        }
+    private static List<ColoredLine> bakeNetworkOutline(ClientNetwork network) {
+        // A Set de-duplicates shared edges between adjacent highlighted wire shapes and
+        // canonicalizes each segment so equal but reversed coordinates hash identically.
+        var lines = new HashSet<ColoredLine>();
+        network.wires().forEach((pos, parts) -> {
+            int color = WireNetworkHighlight.color(pos);
+            for (var part : parts) addShapeEdges(lines, part.body(), pos, color);
+        });
+        int terminalColor = WireNetworkHighlight.color(WireNetworkHighlight.target());
+        network.storages().forEach((pos, shape) -> addShapeEdges(lines, shape, pos, terminalColor));
+        return List.copyOf(lines);
     }
 
     @Override
@@ -118,21 +105,35 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
         return mesh.toArray(Vertex[]::new);
     }
 
-    private static List<Line> bakeNetworkOutline(ClientNetwork network) {
-        // A Set de-duplicates shared edges between adjacent highlighted wire shapes and
-        // canonicalizes each segment so equal but reversed coordinates hash identically.
-        var lines = new HashSet<Line>();
-        network.wires().forEach((pos, parts) -> {
-            for (var part : parts) addShapeEdges(lines, part.body(), pos);
-        });
-        network.storages().forEach((pos, shape) -> addShapeEdges(lines, shape, pos));
-        return List.copyOf(lines);
+    private static void addShapeEdges(Set<ColoredLine> lines, VoxelShape shape, BlockPos pos, int color) {
+        shape.forAllEdges((x1, y1, z1, x2, y2, z2) ->
+                lines.add(new ColoredLine(Line.of(pos.getX() + x1, pos.getY() + y1, pos.getZ() + z1,
+                        pos.getX() + x2, pos.getY() + y2, pos.getZ() + z2), color)));
     }
 
-    private static void addShapeEdges(Set<Line> lines, VoxelShape shape, BlockPos pos) {
-        shape.forAllEdges((x1, y1, z1, x2, y2, z2) ->
-                lines.add(Line.of(pos.getX() + x1, pos.getY() + y1, pos.getZ() + z1,
-                        pos.getX() + x2, pos.getY() + y2, pos.getZ() + z2)));
+    @Override
+    public void render(WireEntity wire, float partialTick, PoseStack pose,
+                       MultiBufferSource buffers, int light, int overlay) {
+        VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
+        for (WireShape part : wire.visibleParts()) {
+            for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
+                v.draw(pose.last(), vertices, light, overlay, NORMAL_COLOR);
+            }
+        }
+
+        if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {
+            long revision = WireNetworkHighlight.revision();
+            if (revision != outlineRevision) {
+                outlineMesh = bakeNetworkOutline(WireNetworkHighlight.network());
+                outlineRevision = revision;
+            }
+        }
+        if (!outlineMesh.isEmpty() && wire.getBlockPos().equals(WireNetworkHighlight.target())) {
+            VertexConsumer outlineVertices = buffers.getBuffer(XRAY_LINES);
+            for (ColoredLine coloredLine : outlineMesh) {
+                coloredLine.draw(pose.last(), outlineVertices, wire.getBlockPos());
+            }
+        }
     }
 
     private static double radius(AABB box, Direction axis) {
@@ -178,6 +179,12 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
                     .setOverlay(overlay)
                     .setLight(light)
                     .setNormal(pose, normal.getStepX(), normal.getStepY(), normal.getStepZ());
+        }
+    }
+
+    private record ColoredLine(Line line, int color) {
+        void draw(PoseStack.Pose pose, VertexConsumer buffer, BlockPos origin) {
+            line.draw(pose, buffer, color, origin);
         }
     }
 

@@ -109,6 +109,20 @@ class NetworkIndexTest {
     }
 
     @Test
+    void activeSizeCountsOnlySourcesWithLiveStorageHandles() {
+        var active = new BlockSource(null, BlockPos.ZERO);
+        var dormant = active.move(Direction.EAST);
+        network.onAdd(active, storage);
+        network.onAdd(dormant, null);
+
+        assertEquals(2, network.size());
+        assertEquals(1, network.activeSize());
+
+        network.onUnload(active.asChunkSource());
+        assertEquals(0, network.activeSize());
+    }
+
+    @Test
     void itemRegistrationsAreIndexedAndRemovedWithTheirNetworkNode() {
         var source = new ItemStackSource(new ItemStack(Items.STONE));
         network.onAdd(source, storage);
@@ -420,6 +434,11 @@ class NetworkIndexTest {
                     @Override
                     public ResourceLocation id() {
                         return resourceId;
+                    }
+
+                    @Override
+                    public int color() {
+                        return 0xE60B4F3A;
                     }
 
                     @Override

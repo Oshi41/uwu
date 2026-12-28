@@ -1,67 +1,90 @@
 package o41i.uwu.client;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.block.entity.BlockEntity;
 import o41i.uwu.UwuModCommon;
-import o41i.uwu.item.WireProbeItem;
+import o41i.uwu.api.transfer.iWireResource;
+import o41i.uwu.api.wire.iWireBlock;
+import o41i.uwu.api.wire.iWireBlockEntity;
+import o41i.uwu.api.wire.iWireProbe;
 import o41i.uwu.network.WireRoutes.Track;
-import o41i.uwu.wire.WireEntity;
+import o41i.uwu.util.UwuUtils;
+import org.jetbrains.annotations.Nullable;
 
+import java.util.Optional;
 import java.util.Set;
 
 public final class WireNetworkHighlight {
     private static final long REFRESH_INTERVAL_TICKS = 6;
-    private static final int COLOR_ITEM = 0xE67CFF7C;
-    private static final int COLOR_FLUID = 0xE65AB8FF;
-    private static final int COLOR_ENERGY = 0xE6FFB05A;
-    private static final int COLOR_REDSTONE = 0xE6FF6B6B;
 
-    private static Track selected;
-    private static WireEntity anchor;
+    private static Selection selection;
+
+    private WireNetworkHighlight() {
+    }
     private static ClientNetwork network = ClientNetwork.EMPTY;
     private static long lastRefreshTick = Long.MIN_VALUE;
-    private static int highlightColor = COLOR_ITEM;
     private static long revision;
 
-    private WireNetworkHighlight() {}
-
-    public static void select(Track track) {
+    public static void select(@Nullable Track track) {
         clearSelection();
+        if (track == null) return;
+
         var level = Minecraft.getInstance().level;
-        if (level == null || !(level.getBlockEntity(track.pos()) instanceof WireEntity wire)) return;
-        selected = track;
-        anchor = wire;
+        if (!UwuUtils.isChunkLoaded(level, track.pos())) return;
+
+        var blockEntity = level.getBlockEntity(track.pos());
+        if (!iWireBlock.is(blockEntity) || !(blockEntity instanceof iWireBlockEntity wire)) return;
+
+        selection = new Selection(track, wire);
         update();
     }
 
     public static void update() {
-        if (selected == null) return;
+        var current = selection;
+        if (current == null) return;
+
         var minecraft = Minecraft.getInstance();
-        var player = minecraft.player;
         var level = minecraft.level;
+        var player = minecraft.player;
         long range = UwuModCommon.CONFIG.wireProbRange.get();
-        if (level == null || player == null || anchor.getLevel() != level || anchor.isRemoved()
-                || !player.isHolding(stack -> stack.getItem() instanceof WireProbeItem)
-                || player.distanceToSqr(selected.pos().getCenter()) > (double) range * range
-                || !level.hasChunkAt(selected.pos()) || level.getBlockEntity(selected.pos()) != anchor) {
+        if (level == null || player == null || !isSelectionValid(player, level, current, range)) {
             clearSelection();
             return;
         }
 
         long tick = level.getGameTime();
-        // Reuse the client snapshot between probes; only topology changes or elapsed refresh
-        // ticks justify another world traversal.
         if (network != ClientNetwork.EMPTY && tick - lastRefreshTick < REFRESH_INTERVAL_TICKS) return;
+
         lastRefreshTick = tick;
-        var next = ClientNetwork.capture(level, selected);
+        var next = ClientNetwork.capture(level, current.track(), player.position(), range);
         if (next.wires().isEmpty()) {
             clearSelection();
             return;
         }
+
         if (!next.equals(network)) revision++;
         network = next;
-        highlightColor = getTypeColor(anchor);
+    }
+
+    private static boolean isSelectionValid(Player player, ClientLevel level, Selection current, long range) {
+        var pos = current.track().pos();
+        if (!UwuUtils.isChunkLoaded(level, pos)) return false;
+
+        BlockEntity blockEntity = level.getBlockEntity(pos);
+        return iWireBlock.is(blockEntity)
+                && blockEntity instanceof iWireBlockEntity wire
+                && wire == current.anchor()
+                && blockEntity.getLevel() == level
+                && !blockEntity.isRemoved()
+                && player.isHolding(iWireProbe::is)
+                && player.distanceToSqr(pos.getCenter()) <= (double) range * range;
+    }
+
+    public static BlockPos target() {
+        return selection == null ? null : selection.track().pos();
     }
 
     static ClientNetwork network() {
@@ -76,31 +99,38 @@ public final class WireNetworkHighlight {
         return network.positions();
     }
 
-    public static BlockPos target() {
-        return selected == null ? null : selected.pos();
+    public static int color(BlockPos pos) {
+        var level = Minecraft.getInstance().level;
+        if (UwuUtils.isChunkLoaded(level, pos)) {
+            var blockEntity = level.getBlockEntity(pos);
+            if (iWireBlock.is(blockEntity) && blockEntity instanceof iWireBlockEntity wire) {
+                return resourceColor(wire);
+            }
+        }
+
+        return resourceColor(Optional.ofNullable(selection)
+                .map(x -> x.anchor)
+                .orElse(null));
     }
 
-    public static int color() {
-        return highlightColor;
+    private static int resourceColor(iWireBlockEntity wire) {
+        return Optional.ofNullable(wire)
+                .map(x -> x.connections().values())
+                .flatMap(x -> x.stream().findFirst())
+                .map(iWireResource::color)
+                .orElse(UwuModCommon.ItemResource.get().color());
+    }
+
+    private static void clearSelection() {
+        if (selection != null) revision++;
+        selection = null;
+        network = ClientNetwork.EMPTY;
     }
 
     public static long revision() {
         return revision;
     }
 
-    private static int getTypeColor(WireEntity wire) {
-        String path = BuiltInRegistries.BLOCK.getKey(wire.getBlockState().getBlock()).getPath();
-        if (path.contains("fluid")) return COLOR_FLUID;
-        if (path.contains("energy")) return COLOR_ENERGY;
-        if (path.contains("redstone")) return COLOR_REDSTONE;
-        return COLOR_ITEM;
-    }
-
-    private static void clearSelection() {
-        if (selected != null) revision++;
-        selected = null;
-        anchor = null;
-        network = ClientNetwork.EMPTY;
-        highlightColor = COLOR_ITEM;
+    private record Selection(Track track, iWireBlockEntity anchor) {
     }
 }

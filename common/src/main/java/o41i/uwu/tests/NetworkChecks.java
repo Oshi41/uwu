@@ -378,6 +378,17 @@ public final class NetworkChecks {
         test.assertTrue(selected.size() == 3, "Probe traversal missed reconnected faces");
         test.assertTrue(manager.fromSource(source).count() == 1, "Restoring the side face left duplicate networks");
 
+        var farWirePos = wirePos.east();
+        level.setBlockAndUpdate(farWirePos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(farWirePos,
+                wire.defaultBlockState().setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true));
+        var bounded = new HashSet<WireRoutes.Track>();
+        WireRoutes.visitConnectedWithinRange(level, wire, floor, wirePos.getCenter(), 0.75, bounded::add);
+        test.assertTrue(!bounded.isEmpty() && bounded.stream().allMatch(track -> track.pos().equals(wirePos)),
+                "Probe traversal included wire parts outside the configured range");
+        level.removeBlock(farWirePos, false);
+        level.removeBlock(farWirePos.below(), false);
+
         var active = manager.fromSource(source).findFirst().orElseThrow();
         var terminal = new BlockSource(level, wirePos.south());
         var custom = new Probe();
@@ -422,6 +433,11 @@ public final class NetworkChecks {
                 @Override
                 public ResourceLocation id() {
                     return UwuModCommon.rc("item");
+                }
+
+                @Override
+                public int color() {
+                    return 0xE60B4F3A;
                 }
 
                 @Override

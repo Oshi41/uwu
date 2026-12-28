@@ -22,6 +22,7 @@ import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.iSource;
+import o41i.uwu.api.wire.iWireBlock;
 import o41i.uwu.wire.WireGeometry;
 import o41i.uwu.wire.WireGeometry.Cell;
 import org.jetbrains.annotations.NotNull;
@@ -29,8 +30,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.stream.Stream;
-
-import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
  * Runtime membership model for one network.
@@ -173,7 +172,7 @@ public abstract class Network implements iNetwork {
         // A block becoming or ceasing to be wire infrastructure requires removal of the whole
         // old member; topology rebuilding later discovers and attaches the replacement state.
         if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
-        if (isWire(newState)) {
+        if (iWireBlock.is(newState)) {
             var node = register(source);
             node.automatic = true;
             node.faces = MultifaceBlock.availableFaces(newState);
@@ -252,7 +251,7 @@ public abstract class Network implements iNetwork {
         if (source instanceof BlockSource block) {
             var state = manager.loadedState(block.get());
             if (state == null) return;
-            if (isWire(state)) {
+            if (iWireBlock.is(state)) {
                 var node = perSource.get(block);
                 if (node.faces.isEmpty()) node.faces = MultifaceBlock.availableFaces(state);
                 for (var direction : Direction.values()) {
@@ -392,7 +391,7 @@ public abstract class Network implements iNetwork {
 
     private void refreshNeighbour(BlockSource neighbour) {
         var state = manager.loadedState(neighbour.get());
-        if (state == null || isWire(state)) return;
+        if (state == null || iWireBlock.is(state)) return;
         if (state.hasBlockEntity()) {
             refreshStorage(neighbour);
         } else {
@@ -404,7 +403,7 @@ public abstract class Network implements iNetwork {
     private void restoreStorage(iSource<?> source) {
         if (source instanceof BlockSource block) {
             var state = manager.loadedState(block.get());
-            if (state != null && state.hasBlockEntity() && !isWire(state)) refreshStorage(block);
+            if (state != null && state.hasBlockEntity() && !iWireBlock.is(state)) refreshStorage(block);
         } else {
             discover(source);
         }

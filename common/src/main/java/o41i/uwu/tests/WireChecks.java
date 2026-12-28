@@ -24,6 +24,7 @@ import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.registry.iRef;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
+import o41i.uwu.api.wire.iWireBlock;
 import o41i.uwu.network.NetworkManager;
 import o41i.uwu.wire.WireBlock;
 import o41i.uwu.wire.WireConnector;
@@ -80,7 +81,7 @@ public final class WireChecks {
         test.assertTrue(manager.fromSource(new BlockSource(level, pos)).anyMatch(network -> network == networks.get(0)),
                 "The first wire network was not registered with its manager");
         var entity = level.getBlockEntity(pos);
-        test.assertTrue(entity instanceof WireEntity, "Missing wire block entity");
+        test.assertTrue(iWireBlock.is(entity), "Missing wire block entity");
         var wireType = UwuModCommon.WireBlockEntity;
         iRef<?> baseRef = UwuModCommon.BlockEntity.ref(wireType.fullId());
         test.assertTrue(baseRef == wireType,

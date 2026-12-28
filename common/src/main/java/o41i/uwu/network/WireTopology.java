@@ -3,10 +3,9 @@ package o41i.uwu.network;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.wire.iWireBlock;
 
 import java.util.*;
-
-import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
  * Rebuilds loaded wire components after a block or chunk change.
@@ -92,7 +91,7 @@ final class WireTopology {
             }
             track.contacts(pos -> {
                 var state = manager.loadedState(pos);
-                if (state != null && state.hasBlockEntity() && !isWire(state))
+                if (state != null && state.hasBlockEntity() && !iWireBlock.is(state))
                     endpoints.add(new BlockSource(manager.level(), pos));
             });
         }

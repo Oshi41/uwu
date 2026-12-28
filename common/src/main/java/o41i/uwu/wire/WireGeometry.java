@@ -4,7 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import o41i.uwu.UwuModCommon;
+import o41i.uwu.api.wire.iWireBlock;
 
 import java.util.Set;
 import java.util.function.Function;
@@ -32,12 +32,8 @@ public final class WireGeometry {
         public static Cell of(BlockState state) {
             if (state == null) return CLOSED;
             if (state.isAir()) return AIR;
-            return isWire(state) ? new Cell(false, MultifaceBlock.availableFaces(state)) : CLOSED;
+            return iWireBlock.is(state) ? new Cell(false, MultifaceBlock.availableFaces(state)) : CLOSED;
         }
-    }
-
-    public static boolean isWire(BlockState state) {
-        return state.getBlock() instanceof WireBlock || state.is(UwuModCommon.WireBlocks);
     }
 
     public static boolean contacts(Direction face, Direction side) {

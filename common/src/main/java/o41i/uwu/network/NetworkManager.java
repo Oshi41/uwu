@@ -24,13 +24,12 @@ import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.iSource;
+import o41i.uwu.api.wire.iWireBlock;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.stream.Stream;
-
-import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
  * Owns persisted networks and the source-to-network membership index.
@@ -139,7 +138,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
-        boolean wire = isWire(before) || isWire(after);
+        boolean wire = iWireBlock.is(before) || iWireBlock.is(after);
         if (!wire && networksBySource.isEmpty()) return;
         var source = new BlockSource(level, pos);
         if (!wire && !before.hasBlockEntity() && !after.hasBlockEntity()
@@ -161,7 +160,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             }
         }
         // Extending a run cannot cut an existing bend unless two wires border the air gap.
-        if (before.isAir() && isWire(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
+        if (before.isAir() && iWireBlock.is(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
             var faces = MultifaceBlock.availableFaces(after);
             if (faces.size() == 1) {
                 var owners = new LinkedHashSet<Network>();
@@ -198,7 +197,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
 
         var seeds = boundaryWires(pos);
         for (var block : chunk.getBlockEntitiesPos()) {
-            if (isWire(chunk.getBlockState(block))) seeds.add(block.immutable());
+            if (iWireBlock.is(chunk.getBlockState(block))) seeds.add(block.immutable());
         }
         new WireTopology(this).rebuild(seeds, affected);
     }

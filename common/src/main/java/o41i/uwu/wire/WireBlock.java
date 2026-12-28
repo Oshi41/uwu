@@ -7,7 +7,10 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.BlockPlaceContext;
 import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.*;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.MultifaceBlock;
+import net.minecraft.world.level.block.MultifaceSpreader;
+import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.material.PushReaction;
 import net.minecraft.world.phys.shapes.CollisionContext;
@@ -15,9 +18,11 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.wire.iWireBlock;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-public final class WireBlock extends MultifaceBlock implements EntityBlock {
+public final class WireBlock extends MultifaceBlock implements iWireBlock {
     private static final MapCodec<WireBlock> CODEC = simpleCodec(WireBlock::new);
     private final MultifaceSpreader spreader = new MultifaceSpreader(this);
 
@@ -31,17 +36,17 @@ public final class WireBlock extends MultifaceBlock implements EntityBlock {
     }
 
     @Override
-    protected MapCodec<WireBlock> codec() {
+    protected @NotNull MapCodec<WireBlock> codec() {
         return CODEC;
     }
 
     @Override
-    public MultifaceSpreader getSpreader() {
+    public @NotNull MultifaceSpreader getSpreader() {
         return spreader;
     }
 
     @Override
-    protected boolean canBeReplaced(BlockState state, BlockPlaceContext context) {
+    protected boolean canBeReplaced(@NotNull BlockState state, BlockPlaceContext context) {
         return context.getItemInHand().is(asItem()) && !hasFace(state, context.getClickedFace().getOpposite());
     }
 
@@ -54,7 +59,7 @@ public final class WireBlock extends MultifaceBlock implements EntityBlock {
     }
 
     @Override
-    protected void onRemove(BlockState state, Level level, BlockPos pos, BlockState replacement, boolean moving) {
+    protected void onRemove(@NotNull BlockState state, @NotNull Level level, @NotNull BlockPos pos, @NotNull BlockState replacement, boolean moving) {
         super.onRemove(state, level, pos, replacement, moving);
         // Full removal goes through the loot table. A partial support loss keeps the block entity.
         if (!level.isClientSide && replacement.is(this)) {
@@ -64,28 +69,23 @@ public final class WireBlock extends MultifaceBlock implements EntityBlock {
     }
 
     @Override
-    public WireEntity newBlockEntity(BlockPos pos, BlockState state) {
-        return new WireEntity(pos, state);
-    }
-
-    @Override
-    protected RenderShape getRenderShape(BlockState state) {
+    protected @NotNull RenderShape getRenderShape(@NotNull BlockState state) {
         return RenderShape.INVISIBLE;
     }
 
     // Lighting runs on worker threads. It must never resolve the neighbor-dependent selection shape.
     @Override
-    protected boolean propagatesSkylightDown(BlockState state, BlockGetter level, BlockPos pos) {
+    protected boolean propagatesSkylightDown(@NotNull BlockState state, @NotNull BlockGetter level, @NotNull BlockPos pos) {
         return true;
     }
 
     @Override
-    protected VoxelShape getOcclusionShape(BlockState state, BlockGetter level, BlockPos pos) {
+    protected @NotNull VoxelShape getOcclusionShape(@NotNull BlockState state, @NotNull BlockGetter level, @NotNull BlockPos pos) {
         return Shapes.empty();
     }
 
     @Override
-    protected VoxelShape getShape(BlockState state, BlockGetter level, BlockPos pos, CollisionContext context) {
+    protected @NotNull VoxelShape getShape(@NotNull BlockState state, @NotNull BlockGetter level, @NotNull BlockPos pos, @NotNull CollisionContext context) {
         VoxelShape result = Shapes.empty();
         for (Direction face : DIRECTIONS) {
             if (hasFace(state, face)) {
@@ -97,7 +97,7 @@ public final class WireBlock extends MultifaceBlock implements EntityBlock {
     }
 
     @Override
-    protected void neighborChanged(BlockState pState, Level pLevel, BlockPos pPos, Block pNeighborBlock, BlockPos pNeighborPos, boolean pMovedByPiston) {
+    protected void neighborChanged(@NotNull BlockState pState, @NotNull Level pLevel, @NotNull BlockPos pPos, @NotNull Block pNeighborBlock, @NotNull BlockPos pNeighborPos, boolean pMovedByPiston) {
         super.neighborChanged(pState, pLevel, pPos, pNeighborBlock, pNeighborPos, pMovedByPiston);
         var manager = iNetworkManager.get(pLevel);
         if (manager == null) return;

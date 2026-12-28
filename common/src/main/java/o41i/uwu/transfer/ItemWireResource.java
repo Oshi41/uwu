@@ -9,9 +9,17 @@ import o41i.uwu.api.transfer.iWireResource;
 import org.jetbrains.annotations.Nullable;
 
 public final class ItemWireResource implements iWireResource<ItemStack> {
+    public static final int COLOR = 0xE60B4F3A;
+    private final ResourceLocation id = UwuModCommon.rc("item");
+
     @Override
     public ResourceLocation id() {
-        return UwuModCommon.rc("item");
+        return this.id;
+    }
+
+    @Override
+    public int color() {
+        return COLOR;
     }
 
     @Override

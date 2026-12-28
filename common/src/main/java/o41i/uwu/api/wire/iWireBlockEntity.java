@@ -2,15 +2,17 @@ package o41i.uwu.api.wire;
 
 import com.google.common.collect.Multimap;
 import net.minecraft.core.Direction;
-import net.minecraft.resources.ResourceLocation;
-import o41i.uwu.api.data.iNBT;
-import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.iNetwork;
+import o41i.uwu.api.transfer.iWireResource;
+import o41i.uwu.wire.WireShape;
+import org.jetbrains.annotations.Nullable;
 
-import java.util.Map;
+import java.util.List;
 
-public interface iWireBlockEntity extends iNBT {
-    iNetwork network();
-    Map<ResourceLocation, iUniStorage<?>> capabilities();
-    Multimap<Direction, ResourceLocation> connections();
+public interface iWireBlockEntity {
+    @Nullable iNetwork network();
+
+    Multimap<Direction, iWireResource<?>> connections();
+
+    List<WireShape> visibleParts();
 }

@@ -210,9 +210,13 @@ Platform adapters:
 
 The `wire_probe` item exposes network state in the game.
 
-- While the player holds a probe, `ClientNetwork` follows the selected face through loaded client chunks. It collects the reached wire parts and visible inventory shapes for the outline in a local snapshot. Opposite faces highlight separately until a connection joins them.
+- Clicking a wire selects only the component attached to that face. The client traversal stops at `wire-probe-range`
+  from the player, and terminal shapes beyond that range are not highlighted. Opposite faces highlight separately until
+  a connection joins them.
+- A new probe click replaces the previous selection. Leaving the probe in hand also clears the highlight.
 - Client previews can stop at the edge of loaded terrain. They never write to the server's indexes or decide whether a transfer can run.
-- Right-clicking a network block or an adjacent network node resolves the current network from `iNetworkManager`. The server reports the persistent key and registered source count using `network.size()`, including dormant nodes.
+- Right-clicking a wire resolves its current network from `iNetworkManager`. The server reports the persistent key and
+  active storage-node count using `network.activeSize()`.
 - The item is registered in the shared creative tab and uses the existing `wire_probe.png` texture.
 
 ## 14. Planned transfer rules

@@ -141,6 +141,11 @@ class NetworkRoutesTest {
                     }
 
                     @Override
+                    public int color() {
+                        return 0xE60B4F3A;
+                    }
+
+                    @Override
                     public iUniStorage<Object> create(iSource<?> source) {
                         return null;
                     }

@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.wire.iWireBlock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -35,7 +36,7 @@ public record WireConnector(BlockPos endpoint, Direction face, Direction directi
         for (Direction direction : DIRECTIONS) {
             BlockPos endpoint = wirePos.relative(direction);
             BlockEntity blockEntity = level.getBlockEntity(endpoint);
-            if (blockEntity == null || blockEntity instanceof WireEntity) continue;
+            if (blockEntity == null || iWireBlock.is(blockEntity)) continue;
 
             Direction face = contactFace(wireState, direction);
             if (face == null || !ownsEndpoint(level, wirePos, endpoint, wireState.getBlock())) continue;
@@ -88,8 +89,8 @@ public record WireConnector(BlockPos endpoint, Direction face, Direction directi
         for (Direction direction : DIRECTIONS) {
             BlockPos otherPos = endpoint.relative(direction);
             if (otherPos.equals(wirePos)) continue;
-            if (!(level.getBlockEntity(otherPos) instanceof WireEntity otherWire)
-                    || otherWire.getBlockState().getBlock() != wireBlock) continue;
+            var otherWire = level.getBlockEntity(otherPos);
+            if (!iWireBlock.is(otherWire) || otherWire.getBlockState().getBlock() != wireBlock) continue;
             if (contactFace(otherWire.getBlockState(), direction.getOpposite()) != null
                     && otherPos.compareTo(wirePos) < 0) return false;
         }
