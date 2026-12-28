@@ -24,6 +24,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = "uwu:wire_test")
+    public void networkChunks(GameTestHelper helper) {
+        NetworkChecks.chunks(helper);
+    }
+
+    @GameTest(template = "uwu:wire_test")
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

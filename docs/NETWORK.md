@@ -69,7 +69,7 @@ The geometry lookup refuses to load chunks on outline queries from `ServerLevel`
 - the server game time used during creation;
 - a generated name.
 
-The name format is `uwu-wire-net-<chunkX>-<chunkZ>-<creationTick>`. Network keys are persisted in the dimension's `SavedData`.
+New keys append a per-level sequence to `uwu-wire-net-<chunkX>-<chunkZ>-<creationTick>` so components created in the same chunk and tick have distinct names. The manager saves the sequence with the networks. Older keys keep their original names unless duplicates need new identifiers.
 
 `NetworkManager` owns the networks for one `ServerLevel`. The server-level mixin exposes it through `iNetworkManager.get(level)`.
 
@@ -119,11 +119,13 @@ Queries are available through `iNetworkManager.fromSource(source)` and return sn
 
 The `ServerLevelMixin` intercepts `onBlockStateChange` and asks the level manager to route the change to `iNetwork.onBlockChanged` for each indexed network.
 
-When a wire is placed or its faces change, the manager checks the position and the wire faces directly connected to it in available chunks. It chooses the oldest network by creation tick. Among networks created on the same tick, the one with the most registered nodes wins. The packed creation chunk breaks further ties.
+When a wire breaks, loses a face, or gains or loses a connection, `WireTopology` walks the affected loaded components. It also checks changes to the air gap at an outside corner. The walk starts from old members as well as changed positions so it finds both sides of a break. A block with disconnected opposite faces can belong to two networks.
+
+The largest component by wire position count gets first choice of the old key. Each old network can survive in only one component. Additional fragments receive new keys. For a merge, the oldest network wins, followed by the one with the most registered nodes and then the packed creation chunk.
 
 The survivor keeps its key and absorbs the other networks' nodes and live storage handles. The manager removes the absorbed networks from its indexes, so only the survivor is saved. Indirect chunk references do not count toward network size.
 
-If there is no connected wire network, the manager can reuse a network on an adjacent block entity or create a new network. It then discovers adjacent inventory storage.
+An explicitly registered inventory can seed its first run. A shared inventory can belong to multiple networks without joining them. Each network records the wire faces it owns and distinguishes discovered inventory nodes from explicit registrations. Losing the last contact removes a discovered inventory from that network.
 
 When an inventory block is created, the manager looks for an adjacent wire network and registers the inventory source.
 
@@ -133,15 +135,13 @@ When a block is removed, the network removes every source registered at that blo
 
 ## 10. Chunk lifecycle
 
-`ChunkMapMixin` dispatches `onLoad` at FULL or higher and `onUnload` below FULL for each network indexed by the chunk. Unloading clears the live handles of that chunk's members while preserving membership. Loading checks only registered members and rediscovers available storage without scanning terrain. Callers must supply custom handles again after unloading.
-
-The WireRoutes implementation has no explicit chunk-availability loading mechanism. It only receives block-state lookups and treats an unavailable or closed block as non-air.
+`ChunkMapMixin` reports chunk status to the manager. Below FULL, the manager closes the chunk to routing, releases its storage handles, and separates loaded components that depended on it. Dormant sources stay indexed. At FULL or higher, it checks stored members, wire block entities and indexed wires along neighboring borders, then reconnects reachable components and discovers available inventories. Callers must supply custom handles again after unloading.
 
 ## 11. Reachability algorithm
 
 The network API exposes storage by source. It does not expose routes.
 
-`NetworkManager` uses the immediate neighbours from `WireRoutes` to check a wire placement without walking the entire component.
+`NetworkManager` uses `getChunkNow` for topology reads. Unavailable cells are closed to both straight connections and outside bends. A single-face extension with one owner and no possible bend obstruction uses only immediate neighbors.
 
 `WireRoutes` performs a breadth-first search for a connected component of wire faces.
 
@@ -219,9 +219,9 @@ The future executor should:
 - make rules resource-specific;
 - prevent a rule from creating feedback loops or duplicate transfers.
 
-## 14. Current tests
+## 15. Current tests
 
 Unit tests cover network source indexes, storage removal, persistence, and wire graph concepts.
 
 Focused unit tests exercise the current `Network` and `NetworkManager` implementation in `NetworkIndexTest`.
-Shared server GameTests exercise network sources and block/entity lifecycle behavior across loaders.
+Shared server GameTests cover bridge removal and repair, shared inventories, partial face loss, obstructed bends and block/entity lifecycle behavior across loaders. The chunk test runs both manager callbacks on a U-shaped wire spanning two chunks while the test server keeps the terrain loaded.

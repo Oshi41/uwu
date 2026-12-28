@@ -138,6 +138,15 @@ public final class WireChecks {
         test.assertTrue(floor.getShape(level, pos).bounds().equals(pad), "Wire crossed a solid obstruction");
         test.assertTrue(wireEntity.findConnectedNetworkPositions().size() == 1,
                 "Network search crossed a solid obstruction");
+        var manager = NetworkManager.create(level);
+        var topSource = new BlockSource(level, pos);
+        var cornerSource = new BlockSource(level, corner);
+        test.assertTrue(!manager.fromSource(topSource).toList().equals(manager.fromSource(cornerSource).toList()),
+                "Obstructing a bend left both sides in one network");
+        level.removeBlock(pos.east(), false);
+        test.assertTrue(manager.fromSource(topSource).toList().equals(manager.fromSource(cornerSource).toList()),
+                "Opening the air gap did not reconnect the bend");
+        level.setBlockAndUpdate(pos.east(), Blocks.STONE.defaultBlockState());
         var inside = floor.setValue(MultifaceBlock.getFaceProperty(Direction.EAST), true);
         level.setBlockAndUpdate(pos, inside);
         test.assertTrue(WireShape.at(inside, level, pos, Direction.DOWN).body().bounds().maxX == 1

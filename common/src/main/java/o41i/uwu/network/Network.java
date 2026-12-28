@@ -2,12 +2,14 @@ package o41i.uwu.network;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.SetMultimap;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
+import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStorage;
@@ -33,6 +35,9 @@ public abstract class Network implements iNetwork {
 
     private static final class Node {
         private ChunkSource chunk;
+        private boolean automatic;
+        private boolean legacyBlock;
+        private Set<Direction> faces = Set.of();
         private final Set<Handle> handles = new HashSet<>();
 
         private boolean add(iUniStorage<?> storage, boolean supplied) {
@@ -71,8 +76,13 @@ public abstract class Network implements iNetwork {
 
     void absorb(Network other) {
         for (var source : List.copyOf(other.perSource.keySet())) {
+            var original = other.perSource.get(source);
+            var prior = perSource.get(source);
             var target = register(source);
-            for (var handle : other.perSource.get(source).handles) {
+            if (prior == null) target.legacyBlock = original.legacyBlock;
+            target.automatic = original.automatic && (prior == null || prior.automatic);
+            if (!original.faces.isEmpty()) target.faces = original.faces;
+            for (var handle : original.handles) {
                 // Shared inventories can have a different adapter for the same resource in each network.
                 if (!handle.supplied() && target.handles.stream().anyMatch(existing ->
                         !existing.supplied() && existing.storage().resourceId().equals(handle.storage().resourceId())))
@@ -101,7 +111,11 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onAdd(iSource<?> source, @Nullable iUniStorage<?> storage) {
+        if (source instanceof ChunkSource && storage != null)
+            throw new IllegalArgumentException("A chunk cannot hold storage");
         var node = register(source);
+        node.automatic = false;
+        node.legacyBlock = false;
         if (storage == null) discover(source);
         else if (node.add(storage, true)) afterAdd(source, storage);
     }
@@ -139,8 +153,11 @@ public abstract class Network implements iNetwork {
             var state = manager.loadedState(block.get());
             if (state == null) return;
             if (isWire(state)) {
+                var node = perSource.get(block);
+                if (node.faces.isEmpty()) node.faces = MultifaceBlock.availableFaces(state);
                 for (var direction : Direction.values()) {
-                    refreshNeighbour(block.move(direction));
+                    var neighbour = block.move(direction);
+                    if (contacts(block, neighbour)) refreshNeighbour(neighbour);
                 }
                 return;
             }
@@ -158,6 +175,7 @@ public abstract class Network implements iNetwork {
         if (node == null) {
             if (handles.isEmpty()) return;
             node = register(source);
+            node.automatic = true;
         }
         var iterator = node.handles.iterator();
         while (iterator.hasNext()) {
@@ -169,6 +187,7 @@ public abstract class Network implements iNetwork {
         for (var storage : handles) {
             if (node.add(storage, false)) afterAdd(source, storage);
         }
+        if (node.automatic && node.handles.isEmpty() && node.faces.isEmpty()) onRemoved(source, null);
     }
 
     private void releaseStorage(iSource<?> source, Node node) {
@@ -202,7 +221,9 @@ public abstract class Network implements iNetwork {
     public void onBlockChanged(BlockSource source, BlockState oldState, BlockState newState) {
         if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
         if (isWire(newState)) {
-            register(source);
+            var node = register(source);
+            node.automatic = true;
+            node.faces = MultifaceBlock.availableFaces(newState);
             discover(source);
         } else if (newState.hasBlockEntity()) {
             refreshStorage(source);
@@ -211,7 +232,54 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onNeighbourChanged(BlockSource source, BlockSource neighbour, boolean movedByPiston) {
-        if (perSource.containsKey(source)) refreshNeighbour(neighbour);
+        if (contacts(source, neighbour)) refreshNeighbour(neighbour);
+    }
+
+    boolean contacts(BlockSource wire, BlockSource endpoint) {
+        var node = perSource.get(wire);
+        if (node == null || manager.loadedState(wire.get()) == null) return false;
+        var offset = endpoint.get().subtract(wire.get());
+        if (offset.distManhattan(BlockPos.ZERO) != 1) return false;
+        return node.faces.stream().anyMatch(face -> !face.getOpposite().getNormal().equals(offset));
+    }
+
+    Set<Direction> faces(BlockSource source) {
+        var node = perSource.get(source);
+        return node == null ? Set.of() : node.faces;
+    }
+
+    boolean hasWires() {
+        return perSource.values().stream().anyMatch(node -> !node.faces.isEmpty());
+    }
+
+    Set<iSource<?>> inChunk(ChunkSource chunk) {
+        return Set.copyOf(sourcesByChunk.get(chunk));
+    }
+
+    // Only the loaded part is being reconciled. Dormant sources stay indexed until their chunk returns.
+    void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints) {
+        for (var source : List.copyOf(perSource.keySet())) {
+            if (!(source instanceof BlockSource block) || wires.containsKey(block)) continue;
+            var node = perSource.get(block);
+            if (manager.loadedState(block.get()) == null) continue;
+            if (!node.faces.isEmpty() || (node.automatic && !endpoints.contains(block)))
+                onRemoved(block, null);
+        }
+        wires.forEach((source, faces) -> {
+            var node = register(source);
+            node.faces = faces;
+            node.legacyBlock = false;
+            node.automatic = true;
+        });
+        for (var endpoint : endpoints) {
+            var node = perSource.get(endpoint);
+            if (node != null && node.legacyBlock) {
+                node.legacyBlock = false;
+                node.automatic = true;
+            }
+            if (node == null || node.handles.stream().noneMatch(handle -> !handle.supplied()))
+                refreshStorage(endpoint);
+        }
     }
 
     private void refreshNeighbour(BlockSource neighbour) {
@@ -236,7 +304,7 @@ public abstract class Network implements iNetwork {
 
     @Override
     public void onLoad(ChunkSource chunk) {
-        for (var source : sourcesByChunk.get(chunk)) restoreStorage(source);
+        for (var source : List.copyOf(sourcesByChunk.get(chunk))) restoreStorage(source);
     }
 
     @Override
@@ -253,6 +321,9 @@ public abstract class Network implements iNetwork {
         for (var source : perSource.keySet()) {
             var node = new CompoundTag();
             source.saveAdditional(node, registries);
+            var member = perSource.get(source);
+            if (!member.legacyBlock) node.putBoolean("automatic", member.automatic);
+            node.putByte("faces", (byte) member.faces.stream().mapToInt(face -> 1 << face.ordinal()).sum());
             nodes.add(node);
         }
         tag.put("nodes", nodes);
@@ -265,7 +336,17 @@ public abstract class Network implements iNetwork {
         for (var node : tag.getList("nodes", Tag.TAG_COMPOUND)) {
             var source = iSource.load((CompoundTag) node, registries, server);
             if (source == null) continue;
-            register(source);
+            var member = register(source);
+            var data = (CompoundTag) node;
+            // Legacy saves did not distinguish discovered block nodes from explicit ones.
+            member.legacyBlock = source instanceof BlockSource && !data.contains("automatic");
+            member.automatic = data.getBoolean("automatic");
+            int mask = data.getByte("faces");
+            if (mask != 0) {
+                member.faces = EnumSet.noneOf(Direction.class);
+                for (var face : Direction.values())
+                    if ((mask & (1 << face.ordinal())) != 0) member.faces.add(face);
+            }
             restoreStorage(source);
         }
     }

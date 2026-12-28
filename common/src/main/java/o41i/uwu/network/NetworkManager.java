@@ -2,6 +2,7 @@ package o41i.uwu.network;
 
 import com.google.common.collect.HashMultimap;
 import com.google.common.collect.SetMultimap;
+import it.unimi.dsi.fastutil.longs.LongOpenHashSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -15,19 +16,20 @@ import net.minecraft.util.datafix.DataFixTypes;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.saveddata.SavedData;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iNetwork;
 import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -38,6 +40,8 @@ import java.util.stream.Stream;
  */
 public final class NetworkManager extends SavedData implements iNetworkManager {
     final ServerLevel level;
+    private long sequence;
+    private final LongOpenHashSet loadedChunks = new LongOpenHashSet();
     private static final Comparator<Network> SURVIVOR_PRIORITY = Comparator
             .comparingLong((Network network) -> network.id().ticks())
             .thenComparing(Comparator.comparingInt(Network::size).reversed())
@@ -71,8 +75,8 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     @Override
-    public iNetwork create(BlockPos pos) {
-        return create(new NetworkKey(new ChunkPos(pos), level.getGameTime()));
+    public Network create(BlockPos pos) {
+        return create(new NetworkKey(new ChunkPos(pos), level.getGameTime(), ++sequence));
     }
 
     Network create(NetworkKey id) {
@@ -94,7 +98,7 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     @Nullable
     @Override
     public BlockState loadedState(BlockPos pos) {
-        if (level == null)
+        if (level == null || !loadedChunks.contains(ChunkPos.asLong(pos)))
             return null;
 
         var chunk = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
@@ -102,81 +106,101 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
         return chunk == null ? null : chunk.getBlockState(pos);
     }
 
-    public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
-        var source = new BlockSource(level, pos);
-        if (Network.isWire(after)) {
-            wireNetwork(pos, source, after).onBlockChanged(source, before, after);
-            return;
-        }
-        if (!after.hasBlockEntity() && !networksBySource.containsKey(source)) return;
-        var affected = new LinkedHashSet<>(networksBySource.get(source));
-        if (after.hasBlockEntity() && before.getBlock() != after.getBlock()) {
-            for (var direction : Direction.values()) {
-                var neighbour = pos.relative(direction);
-                var state = loadedState(neighbour);
-                if (state != null && Network.isWire(state))
-                    affected.addAll(networksBySource.get(new BlockSource(level, neighbour)));
-            }
-        }
-        for (var network : affected) network.onBlockChanged(source, before, after);
+    Set<Network> indexed(iSource<?> source) {
+        return networksBySource.get(source);
     }
 
+    public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
+        boolean wire = Network.isWire(before) || Network.isWire(after);
+        if (!wire && networksBySource.isEmpty()) return;
+        var source = new BlockSource(level, pos);
+        if (!wire && !before.hasBlockEntity() && !after.hasBlockEntity()
+                && before.isAir() == after.isAir() && !networksBySource.containsKey(source)) return;
+
+        var affected = new LinkedHashSet<>(indexed(source));
+        var seeds = new LinkedHashSet<BlockPos>();
+        if (wire) seeds.add(pos.immutable());
+        // A non-wire block can close or reopen the air gap of a convex bend.
+        if (before.isAir() != after.isAir() || after.hasBlockEntity()) {
+            for (var direction : Direction.values()) {
+                var neighbour = pos.relative(direction);
+                var adjacent = new BlockSource(level, neighbour);
+                for (var network : indexed(adjacent)) {
+                    if (network.faces(adjacent).isEmpty()) continue;
+                    seeds.add(neighbour);
+                    if (after.hasBlockEntity() && network.contacts(adjacent, source)) affected.add(network);
+                }
+            }
+        }
+        // Extending a run cannot cut an existing bend unless two wires border the air gap.
+        if (before.isAir() && Network.isWire(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
+            var faces = MultifaceBlock.availableFaces(after);
+            if (faces.size() == 1) {
+                var owners = new LinkedHashSet<Network>();
+                var routes = new WireRoutes(this::wireCell);
+                routes.neighbours(new WireRoutes.Track(pos, faces.iterator().next()), track -> {
+                    var block = new BlockSource(level, track.pos());
+                    for (var network : indexed(block)) {
+                        if (network.faces(block).contains(track.face())) owners.add(network);
+                    }
+                });
+                if (owners.size() == 1) {
+                    owners.getFirst().onBlockChanged(source, before, after);
+                    return;
+                }
+            }
+        }
+        if (!wire) {
+            for (var network : affected) network.onBlockChanged(source, before, after);
+            if (before.isAir() == after.isAir() || seeds.size() < 2) return;
+        } else if (before.getBlock() != after.getBlock()) {
+            for (var network : List.copyOf(indexed(source))) network.onRemoved(source, null);
+        }
+        new WireTopology(this).rebuild(seeds, affected);
+    }
+
+    @Override
     public void onChunkLoaded(ChunkPos pos) {
         var chunk = level.getChunkSource().getChunkNow(pos.x, pos.z);
         if (chunk == null) return;
+        loadedChunks.add(pos.toLong());
+        var source = new ChunkSource(level, pos);
+        var affected = Set.copyOf(indexed(source));
+        for (var network : affected) network.onLoad(source);
 
-        var wires = new LinkedHashSet<BlockPos>();
-        int minX = pos.getMinBlockX();
-        int maxX = pos.getMaxBlockX();
-        int minZ = pos.getMinBlockZ();
-        int maxZ = pos.getMaxBlockZ();
-        for (BlockEntity blockEntity : chunk.getBlockEntities().values()) {
-            BlockPos blockPos = blockEntity.getBlockPos();
-            BlockState state = loadedState(blockPos);
-            if (state != null && Network.isWire(state)) {
-                wires.add(blockPos.immutable());
-                continue;
-            }
-            for (Direction direction : Direction.values()) {
-                BlockPos neighbour = blockPos.relative(direction);
-                if (neighbour.getX() >= minX && neighbour.getX() <= maxX
-                        && neighbour.getZ() >= minZ && neighbour.getZ() <= maxZ) continue;
-                BlockState neighbourState = loadedState(neighbour);
-                if (neighbourState != null && Network.isWire(neighbourState))
-                    wires.add(neighbour.immutable());
-            }
+        var seeds = boundaryWires(pos);
+        for (var block : chunk.getBlockEntitiesPos()) {
+            if (Network.isWire(chunk.getBlockState(block))) seeds.add(block.immutable());
         }
-
-        for (BlockPos wirePos : wires) {
-            BlockState state = loadedState(wirePos);
-            if (state != null && Network.isWire(state)) onBlockChanged(wirePos, state, state);
-        }
+        new WireTopology(this).rebuild(seeds, affected);
     }
 
-    private iNetwork wireNetwork(BlockPos pos, BlockSource source, BlockState state) {
-        var connected = new LinkedHashSet<>(networksBySource.get(source));
-        var routes = new WireRoutes(this::wireCell);
-        for (var face : MultifaceBlock.availableFaces(state)) {
-            routes.neighbours(new WireRoutes.Track(pos, face), neighbour ->
-                    connected.addAll(networksBySource.get(new BlockSource(level, neighbour.pos()))));
-        }
-        if (!connected.isEmpty()) return merge(connected);
-
-        // An inventory can seed a new run, but cannot bridge separate wire runs.
-        Network endpoint = null;
-        for (var direction : Direction.values()) {
-            var neighbour = pos.relative(direction);
-            var networks = networksBySource.get(new BlockSource(level, neighbour));
-            if (networks.isEmpty()) continue;
-            var adjacent = loadedState(neighbour);
-            if (adjacent == null || Network.isWire(adjacent) || !adjacent.hasBlockEntity()) continue;
-            var candidate = Collections.min(networks, SURVIVOR_PRIORITY);
-            if (endpoint == null || SURVIVOR_PRIORITY.compare(candidate, endpoint) < 0) endpoint = candidate;
-        }
-        return endpoint == null ? create(pos) : endpoint;
+    @Override
+    public void onChunkUnloaded(ChunkPos pos) {
+        // The chunk may still be visible to getChunkNow during the status callback.
+        loadedChunks.remove(pos.toLong());
+        var source = new ChunkSource(level, pos);
+        var affected = Set.copyOf(indexed(source));
+        for (var network : affected) network.onUnload(source);
+        new WireTopology(this).rebuild(boundaryWires(pos), affected);
     }
 
-    private WireRoutes.Cell wireCell(BlockPos pos) {
+    private Set<BlockPos> boundaryWires(ChunkPos pos) {
+        var seeds = new HashSet<BlockPos>();
+        for (var side : Direction.Plane.HORIZONTAL) {
+            var adjacent = new ChunkSource(level, new ChunkPos(pos.x + side.getStepX(), pos.z + side.getStepZ()));
+            for (var network : indexed(adjacent)) {
+                for (var source : network.inChunk(adjacent)) {
+                    if (source instanceof BlockSource block && !network.faces(block).isEmpty()
+                            && pos.equals(new ChunkPos(block.get().relative(side.getOpposite()))))
+                        seeds.add(BlockPos.of(block.get().asLong()));
+                }
+            }
+        }
+        return seeds;
+    }
+
+    WireRoutes.Cell wireCell(BlockPos pos) {
         var state = loadedState(pos);
         if (state == null) return WireRoutes.Cell.CLOSED;
         if (state.isAir()) return WireRoutes.Cell.AIR;
@@ -206,16 +230,32 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
             network.saveAdditional(entry, registries);
             networks.add(entry);
         }
+        tag.putLong("sequence", sequence);
         tag.put("networks", networks);
     }
 
     @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
         networksBySource.clear();
+        sequence = tag.getLong("sequence");
+        var keys = new HashSet<NetworkKey>();
+        boolean migrated = false;
         for (var entry : tag.getList("networks", Tag.TAG_COMPOUND)) {
-            create(new NetworkKey()).loadAdditional((CompoundTag) entry, registries, server);
+            var data = (CompoundTag) entry;
+            var id = new NetworkKey();
+            id.loadAdditional(data, registries);
+            // Old saves can contain multiple networks created in the same chunk and tick.
+            if (!keys.add(id)) {
+                data = data.copy();
+                do {
+                    id = new NetworkKey(id.position(), id.ticks(), ++sequence);
+                } while (!keys.add(id));
+                id.saveAdditional(data, registries);
+                migrated = true;
+            }
+            create(new NetworkKey()).loadAdditional(data, registries, server);
         }
-        setDirty(false);
+        setDirty(migrated);
     }
 
     @Override

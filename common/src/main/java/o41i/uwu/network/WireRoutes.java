@@ -75,7 +75,7 @@ public final class WireRoutes {
         return Set.copyOf(contacts);
     }
 
-    private Cell cell(BlockPos pos) {
+    Cell cell(BlockPos pos) {
         return cells.computeIfAbsent(pos, read);
     }
 

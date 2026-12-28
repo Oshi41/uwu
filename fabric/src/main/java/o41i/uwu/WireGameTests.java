@@ -23,6 +23,11 @@ public class WireGameTests {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void networkChunks(GameTestHelper helper) {
+        NetworkChecks.chunks(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void creativeTab(GameTestHelper helper) {
         WireChecks.creativeTab(helper);
     }

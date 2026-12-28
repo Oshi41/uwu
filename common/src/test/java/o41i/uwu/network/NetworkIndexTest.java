@@ -220,6 +220,25 @@ class NetworkIndexTest {
     }
 
     @Test
+    void duplicateLegacyKeysAreSeparatedOnceAndStayStableAcrossSaves() {
+        var first = new BlockSource(null, BlockPos.ZERO);
+        var second = first.move(Direction.EAST);
+        network.onAdd(first, null);
+        manager.create(new NetworkKey(network.id().position(), network.id().ticks())).onAdd(second, null);
+
+        manager.loadAdditional(manager.save(new CompoundTag(), null), null);
+        var left = manager.fromSource(first).findFirst().orElseThrow().id();
+        var right = manager.fromSource(second).findFirst().orElseThrow().id();
+        assertNotEquals(left, right);
+        assertTrue(manager.isDirty());
+
+        manager.loadAdditional(manager.save(new CompoundTag(), null), null);
+        assertEquals(left, manager.fromSource(first).findFirst().orElseThrow().id());
+        assertEquals(right, manager.fromSource(second).findFirst().orElseThrow().id());
+        assertFalse(manager.isDirty());
+    }
+
+    @Test
     void chunksCannotHoldStorageHandles() {
         assertThrows(IllegalArgumentException.class,
                 () -> network.onAdd(new ChunkSource(null, new ChunkPos(0, 0)), storage));

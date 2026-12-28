@@ -19,6 +19,7 @@ public interface iNetworkManager extends iNBT {
 
     @Nullable BlockState loadedState(BlockPos pos);
     void onChunkLoaded(ChunkPos pos);
+    void onChunkUnloaded(ChunkPos pos);
     MinecraftServer server();
 
     interface iNetworkManagerOwner {
