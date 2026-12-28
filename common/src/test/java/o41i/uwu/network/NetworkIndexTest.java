@@ -22,6 +22,7 @@ import o41i.uwu.api.source.*;
 import o41i.uwu.api.transfer.iTransferResult;
 import o41i.uwu.api.transfer.iWireResource;
 import o41i.uwu.wire.WireGeometry.Cell;
+import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -377,13 +378,13 @@ class NetworkIndexTest {
             }
 
             @Override
-            protected void afterAdd(iSource<?> source, iUniStorage<?> handle) {
+            protected void afterAdd(iSource<?> source, @NotNull iUniStorage<?> handle) {
                 assertNotNull(handle);
                 added.add(handle);
             }
 
             @Override
-            protected void afterRemove(iSource<?> source, iUniStorage<?> handle) {
+            protected void afterRemove(iSource<?> source, @NotNull iUniStorage<?> handle) {
                 assertNotNull(handle);
                 removed.add(handle);
             }

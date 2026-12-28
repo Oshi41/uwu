@@ -10,6 +10,7 @@ import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.wire.iWireBlock;
 import o41i.uwu.api.wire.iWireProbe;
 import o41i.uwu.network.WireRoutes.Track;
+import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Comparator;
@@ -31,7 +32,7 @@ public final class WireProbeItem extends Item implements iWireProbe {
     }
 
     @Override
-    public InteractionResult useOn(UseOnContext context) {
+    public @NotNull InteractionResult useOn(UseOnContext context) {
         var player = context.getPlayer();
         if (player == null || !context.getItemInHand().is(this)) return InteractionResult.PASS;
         var track = clickedTrack(context);

@@ -14,6 +14,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.wire.iWireBlockEntity;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.List;
 import java.util.Map;
@@ -29,18 +30,18 @@ public final class WireItem extends BlockItem {
     }
 
     @Override
-    public void registerBlocks(Map<Block, Item> blocks, Item item) {
+    public void registerBlocks(@NotNull Map<Block, Item> blocks, @NotNull Item item) {
         if (canonical) super.registerBlocks(blocks, item);
     }
 
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(@NotNull ItemStack stack, @NotNull TooltipContext context, @NotNull List<Component> tooltip, @NotNull TooltipFlag flag) {
         super.appendHoverText(stack, context, tooltip, flag);
         tooltip.add(Component.literal("Sneak-use on a wire to remove this type from the selected face."));
     }
 
     @Override
-    public InteractionResult useOn(UseOnContext context) {
+    public @NotNull InteractionResult useOn(UseOnContext context) {
         var level = context.getLevel();
         var player = context.getPlayer();
         if (player != null && player.isShiftKeyDown()) {
@@ -68,7 +69,7 @@ public final class WireItem extends BlockItem {
     }
 
     @Override
-    public InteractionResult place(BlockPlaceContext placement) {
+    public @NotNull InteractionResult place(BlockPlaceContext placement) {
         var level = placement.getLevel();
         var player = placement.getPlayer();
         var pos = placement.getClickedPos();
@@ -95,7 +96,7 @@ public final class WireItem extends BlockItem {
     }
 
     @Override
-    protected boolean placeBlock(BlockPlaceContext context, BlockState state) {
+    protected boolean placeBlock(@NotNull BlockPlaceContext context, @NotNull BlockState state) {
         if (!super.placeBlock(context, state)) return false;
         if (context.getLevel().getBlockEntity(context.getClickedPos()) instanceof iWireBlockEntity wire) {
             wire.initializeWire(resource, context.getClickedFace().getOpposite());

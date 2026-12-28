@@ -21,6 +21,7 @@ import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.wire.WireConnector;
 import o41i.uwu.wire.WireShape;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 
@@ -76,12 +77,12 @@ public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implem
     }
 
     @Override
-    public boolean shouldRenderOffScreen(T blockEntity) {
+    public boolean shouldRenderOffScreen(@NotNull T blockEntity) {
         return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRenderOffScreen(blockEntity);
     }
 
     @Override
-    public boolean shouldRender(T blockEntity, Vec3 cameraPos) {
+    public boolean shouldRender(@NotNull T blockEntity, @NotNull Vec3 cameraPos) {
         return isOutlineAnchor(blockEntity) || BlockEntityRenderer.super.shouldRender(blockEntity, cameraPos);
     }
 
@@ -116,8 +117,8 @@ public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implem
     }
 
     @Override
-    public void render(T wire, float partialTick, PoseStack pose,
-                       MultiBufferSource buffers, int light, int overlay) {
+    public void render(T wire, float partialTick, @NotNull PoseStack pose,
+                       @NotNull MultiBufferSource buffers, int light, int overlay) {
         var level = wire.getLevel();
         if (level == null) return;
         var connectors = WireConnector.attached(level, wire.getBlockPos(), wire.getBlockState());

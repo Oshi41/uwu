@@ -19,6 +19,7 @@ import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.transfer.iWireResource;
 import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.network.WireRoutes;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.*;
 
@@ -86,7 +87,7 @@ public final class WireEntity extends BlockEntity implements iWireBlockEntity {
     }
 
     @Override
-    protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+    protected void saveAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
         super.saveAdditional(tag, registries);
         ensureWires();
         var data = new CompoundTag();
@@ -99,7 +100,7 @@ public final class WireEntity extends BlockEntity implements iWireBlockEntity {
     }
 
     @Override
-    protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+    protected void loadAdditional(@NotNull CompoundTag tag, HolderLookup.@NotNull Provider registries) {
         super.loadAdditional(tag, registries);
         wires = null;
         if (tag.contains("wires", 10)) {
@@ -119,7 +120,7 @@ public final class WireEntity extends BlockEntity implements iWireBlockEntity {
     }
 
     @Override
-    public CompoundTag getUpdateTag(HolderLookup.Provider registries) {
+    public @NotNull CompoundTag getUpdateTag(HolderLookup.@NotNull Provider registries) {
         return saveWithoutMetadata(registries);
     }
 
