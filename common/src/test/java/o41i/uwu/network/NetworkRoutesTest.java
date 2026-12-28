@@ -49,7 +49,48 @@ class NetworkRoutesTest {
     }
 
     private iRoutes calculate() {
-        return new NetworkRoutes(key, new WireRoutes(pos -> cells.getOrDefault(pos, Cell.AIR)), terminals);
+        return new NetworkRoutes(key, resource -> new WireRoutes(pos -> cells.getOrDefault(pos, Cell.AIR)), terminals);
+    }
+
+    @Test
+    void networkRoutesEachResourceOnlyOnItsOwnWires() {
+        wire(origin, DOWN);
+        wire(origin.east(), DOWN);
+        terminal(origin.west(), ITEM);
+        terminal(origin.east(2), ITEM);
+        terminal(origin.west(), FLUID);
+        terminal(origin.east(2), FLUID);
+        var routes = new NetworkRoutes(key, resource -> new WireRoutes(pos ->
+                resource.equals(FLUID) && pos.equals(origin.east()) ? Cell.CLOSED : cells.getOrDefault(pos, Cell.AIR)), terminals);
+        assertEquals(2, routes.forResource(ITEM).count());
+        assertEquals(0, routes.forResource(FLUID).count());
+    }
+
+    @Test
+    void resourceSpecificGeometryCannotCrossIncompatibleWire() {
+        wire(origin, DOWN);
+        wire(origin.east(), DOWN);
+        var itemCells = Map.of(origin, cells.get(origin), origin.east(), Cell.CLOSED);
+        terminal(origin.west(), ITEM);
+        terminal(origin.east(2), ITEM);
+        var itemRoutes = new NetworkRoutes(key, resource -> new WireRoutes(pos -> itemCells.getOrDefault(pos, Cell.AIR)), terminals);
+        assertEquals(0, itemRoutes.all().count());
+    }
+
+    @Test
+    void disconnectedResourcePathsBothRouteInOneNetwork() {
+        var fluidWire = origin.south(4);
+        terminal(origin.west(), ITEM);
+        terminal(origin.east(), ITEM);
+        terminal(fluidWire.west(), FLUID);
+        terminal(fluidWire.east(), FLUID);
+        var routes = new NetworkRoutes(key, resource -> new WireRoutes(pos ->
+                pos.equals(resource.equals(ITEM) ? origin : fluidWire)
+                        ? new Cell(false, Set.of(DOWN)) : cells.getOrDefault(pos, Cell.AIR)), terminals);
+        assertEquals(2, routes.forResource(ITEM).count());
+        assertEquals(2, routes.forResource(FLUID).count());
+        assertEquals(4, routes.all().count());
+        assertTrue(routes.all().allMatch(route -> route.from().storage().resource().id().equals(route.to().storage().resource().id())));
     }
 
     @Test

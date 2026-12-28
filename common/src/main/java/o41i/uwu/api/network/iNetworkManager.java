@@ -2,6 +2,7 @@ package o41i.uwu.api.network;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
@@ -9,6 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 import o41i.uwu.api.data.iNBT;
 import o41i.uwu.api.source.iSource;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.network.WireRoutes.Track;
 import o41i.uwu.wire.WireGeometry.Cell;
 import org.jetbrains.annotations.Nullable;
@@ -51,6 +53,30 @@ public interface iNetworkManager extends iNBT {
     /** Treat unavailable terrain as closed without loading chunks. */
     default Cell wireCell(BlockPos pos) {
         return Cell.of(loadedState(pos));
+    }
+
+    /**
+     * Loaded faces carrying one resource; unavailable wire entities are closed.
+     */
+    default Cell wireCell(BlockPos pos, ResourceLocation resource) {
+        var cell = wireCell(pos);
+        if (cell.faces().isEmpty()) return cell;
+        var level = level();
+        if (level == null || !(level.getBlockEntity(pos) instanceof iWireBlockEntity wire)) return Cell.CLOSED;
+        var faces = new java.util.HashSet<>(wire.wireFaces(resource));
+        faces.retainAll(cell.faces());
+        return new Cell(false, Set.copyOf(faces));
+    }
+
+    default Set<ResourceLocation> wireResources(BlockPos pos) {
+        if (wireCell(pos).faces().isEmpty() || level() == null) return Set.of();
+        return level().getBlockEntity(pos) instanceof iWireBlockEntity wire ? wire.wireResources() : Set.of();
+    }
+
+    default @Nullable iNetwork fromWire(BlockPos pos, Direction face, ResourceLocation resource) {
+        return fromSource(new o41i.uwu.api.source.BlockSource(level(), pos))
+                .filter(network -> network.faces(new o41i.uwu.api.source.BlockSource(level(), pos), resource).contains(face))
+                .findFirst().orElse(null);
     }
 
     /**

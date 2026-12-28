@@ -19,6 +19,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.wire.iWireBlockEntity;
+import o41i.uwu.wire.WireConnector;
 import o41i.uwu.wire.WireShape;
 
 import java.util.*;
@@ -117,34 +118,33 @@ public final class WireRenderer<T extends BlockEntity & iWireBlockEntity> implem
     @Override
     public void render(T wire, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
-        var resourcesByFace = new EnumMap<Direction, List<ResourceLocation>>(Direction.class);
-        var resources = new ArrayList<>(wire.wireResources());
-        resources.sort(Comparator.comparing(ResourceLocation::toString));
-        for (var resource : resources) {
-            for (var face : wire.wireFaces(resource)) {
-                resourcesByFace.computeIfAbsent(face, ignored -> new ArrayList<>()).add(resource);
-            }
-        }
-        for (WireShape part : wire.visibleParts()) {
-            var faceResources = resourcesByFace.getOrDefault(part.face(), List.of());
-            for (int lane = 0; lane < faceResources.size(); lane++) {
-                var resource = UwuModCommon.WireResourcesRegistry.get(faceResources.get(lane));
-                boolean fluid = faceResources.get(lane).equals(UwuModCommon.FluidResource.id());
-                int color = resource == null || fluid || faceResources.get(lane).equals(UwuModCommon.ItemResource.id())
-                        ? NORMAL_COLOR : 0xFF000000 | (resource.color() & 0xFFFFFF);
-                VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(fluid ? FLUID_TEXTURE : TEXTURE));
-                pose.pushPose();
-                Direction.Axis axis = right(part.face().getOpposite()).getAxis();
-                float scale = 1.0F / faceResources.size();
-                float offset = lane * scale;
-                pose.translate(axis == Direction.Axis.X ? offset : 0, axis == Direction.Axis.Y ? offset : 0,
-                        axis == Direction.Axis.Z ? offset : 0);
-                pose.scale(axis == Direction.Axis.X ? scale : 1, axis == Direction.Axis.Y ? scale : 1,
-                        axis == Direction.Axis.Z ? scale : 1);
+        var level = wire.getLevel();
+        if (level == null) return;
+        var connectors = WireConnector.attached(level, wire.getBlockPos(), wire.getBlockState());
+        for (var resourceId : wire.wireResources()) {
+            boolean item = resourceId.equals(UwuModCommon.ItemResource.id());
+            boolean fluid = resourceId.equals(UwuModCommon.FluidResource.id());
+            // Additional resource IDs need an explicit assignment to one of the spare lanes.
+            WireShape.Lane lane = fluid ? WireShape.Lane.FLUID : WireShape.Lane.ITEM;
+            var resource = UwuModCommon.WireResourcesRegistry.get(resourceId);
+            int color = item || fluid || resource == null ? NORMAL_COLOR
+                    : 0xFF000000 | (resource.color() & 0xFFFFFF);
+            VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(fluid ? FLUID_TEXTURE : TEXTURE));
+            for (Direction face : wire.wireFaces(resourceId)) {
+                var directions = EnumSet.noneOf(Direction.class);
+                for (var connector : connectors) {
+                    if (connector.face() == face) directions.add(connector.direction());
+                }
+                WireShape part = WireShape.at(wire.getBlockState(), level, wire.getBlockPos(), face, directions, resourceId, lane);
                 for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {
                     v.draw(pose.last(), vertices, light, overlay, color);
                 }
-                pose.popPose();
+            }
+        }
+        VertexConsumer connectorVertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
+        for (var connector : connectors) {
+            for (Vertex v : meshes.computeIfAbsent(connector.shape(), WireRenderer::bake)) {
+                v.draw(pose.last(), connectorVertices, light, overlay, NORMAL_COLOR);
             }
         }
         if (wire.getBlockPos().equals(WireNetworkHighlight.target())) {

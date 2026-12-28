@@ -1,6 +1,7 @@
 package o41i.uwu.api.network;
 
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.block.state.BlockState;
 import o41i.uwu.api.data.iNBT;
 import o41i.uwu.api.iUniStorage;
@@ -20,6 +21,7 @@ import java.util.stream.StreamSupport;
  */
 public interface iNetwork extends iNBT, Iterable<iSource<?>> {
     NetworkKey id();
+
 
     /** Number of registered sources, including dormant nodes. */
     int size();
@@ -61,6 +63,8 @@ public interface iNetwork extends iNBT, Iterable<iSource<?>> {
      */
     Set<Direction> faces(BlockSource source);
 
+    Set<Direction> faces(BlockSource source, ResourceLocation resource);
+
     /**
      * Whether a wire source contacts an adjacent endpoint.
      */
@@ -80,6 +84,8 @@ public interface iNetwork extends iNBT, Iterable<iSource<?>> {
      * Reconcile the loaded wire and storage sources after a topology rebuild.
      */
     void reconcile(Map<BlockSource, Set<Direction>> wires, Set<BlockSource> endpoints);
+
+    void reconcileResources(Map<ResourceLocation, Map<BlockSource, Set<Direction>>> wires, Set<BlockSource> endpoints);
 
     /**
      * Merge another network's source registrations into this network.

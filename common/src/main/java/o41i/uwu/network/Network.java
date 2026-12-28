@@ -8,6 +8,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.level.block.MultifaceBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -56,13 +57,25 @@ public abstract class Network implements iNetwork {
             return;
         }
 
+
         for (var source : List.copyOf(sourceNetwork.perSource.keySet())) {
             var original = sourceNetwork.perSource.get(source);
             var prior = perSource.get(source);
             var target = register(source);
             if (prior == null) target.legacyBlock = original.legacyBlock;
             target.automatic = original.automatic && (prior == null || prior.automatic);
-            if (!original.faces.isEmpty()) target.faces = original.faces;
+            if (!original.faces.isEmpty()) {
+                var union = EnumSet.noneOf(Direction.class);
+                union.addAll(target.faces);
+                union.addAll(original.faces);
+                target.faces = union;
+            }
+            original.resourceFaces.forEach((resource, faces) -> target.resourceFaces.merge(resource, faces, (a, b) -> {
+                var union = EnumSet.noneOf(Direction.class);
+                union.addAll(a);
+                union.addAll(b);
+                return union;
+            }));
             for (var handle : original.handles) {
                 // Shared inventories can have a different adapter for the same resource in each network.
                 if (!handle.supplied() && target.handles.stream().anyMatch(existing ->
@@ -129,7 +142,7 @@ public abstract class Network implements iNetwork {
                 .thenComparing(endpoint -> endpoint.source() instanceof EntitySource<?> entity
                         ? entity.get().getUUID() : null, Comparator.nullsFirst(Comparator.naturalOrder()));
         terminals.values().forEach(endpoints -> endpoints.sort(order));
-        cachedRoutes = new NetworkRoutes(id, new WireRoutes(this::routeCell), terminals);
+        cachedRoutes = new NetworkRoutes(id, resource -> new WireRoutes(pos -> routeCell(pos, resource)), terminals);
         return cachedRoutes;
     }
 
@@ -137,6 +150,7 @@ public abstract class Network implements iNetwork {
     public NetworkKey id() {
         return id;
     }
+
 
     private boolean onServerThread() {
         if (manager.isOwnerThread()) return true;
@@ -190,11 +204,11 @@ public abstract class Network implements iNetwork {
         }
     }
 
-    private Cell routeCell(BlockPos pos) {
-        var cell = manager.wireCell(pos);
+    private Cell routeCell(BlockPos pos, ResourceLocation resource) {
+        var cell = manager.wireCell(pos, resource);
         if (cell.faces().isEmpty()) return cell;
         // A wire on the opposite face can belong to a different network at this same position.
-        var owned = faces(new BlockSource(manager.level(), pos));
+        var owned = faces(new BlockSource(manager.level(), pos), resource);
         if (owned.isEmpty()) return Cell.CLOSED;
         if (owned.equals(cell.faces())) return cell;
         var active = EnumSet.copyOf(cell.faces());
@@ -325,22 +339,10 @@ public abstract class Network implements iNetwork {
         if (node.chunk != null) detach(node.chunk, source);
     }
 
-    private static final class Node {
-        // A node can have both a manually registered handle and discovered handles for the
-        // same storage; the latter are replaced as the live adapter changes.
-        private ChunkSource chunk;
-        // True when this node was discovered from world topology rather than explicitly registered.
-        private boolean automatic;
-        private boolean legacyBlock;
-        private Set<Direction> faces = Set.of();
-        private final Set<Handle> handles = new LinkedHashSet<>();
-
-        private boolean add(iUniStorage<?> storage, boolean supplied) {
-            if (handles.contains(new Handle(storage, true))) return false;
-            if (!handles.add(new Handle(storage, supplied))) return false;
-            // Promoting a discovered handle to manual ownership keeps the same live handle.
-            return !supplied || !handles.remove(new Handle(storage, false));
-        }
+    @Override
+    public Set<Direction> faces(BlockSource source, ResourceLocation resource) {
+        var node = perSource.get(source);
+        return node == null ? Set.of() : node.resourceFaces.getOrDefault(resource, Set.of());
     }
 
     @Override
@@ -362,6 +364,21 @@ public abstract class Network implements iNetwork {
     public Set<Direction> faces(BlockSource source) {
         var node = perSource.get(source);
         return node == null ? Set.of() : node.faces;
+    }
+
+    @Override
+    public void reconcileResources(Map<ResourceLocation, Map<BlockSource, Set<Direction>>> wires, Set<BlockSource> endpoints) {
+        if (!beginChange()) return;
+        var combined = new HashMap<BlockSource, Set<Direction>>();
+        wires.forEach((resource, members) -> members.forEach((source, faces) ->
+                combined.computeIfAbsent(source, ignored -> EnumSet.noneOf(Direction.class)).addAll(faces)));
+        for (var entry : perSource.entrySet()) {
+            if (entry.getKey() instanceof BlockSource block && manager.loadedState(block.get()) != null)
+                entry.getValue().resourceFaces.clear();
+        }
+        reconcile(combined, endpoints);
+        wires.forEach((resource, members) -> members.forEach((source, faces) ->
+                register(source).resourceFaces.put(resource, Set.copyOf(faces))));
     }
 
     @Override
@@ -402,6 +419,24 @@ public abstract class Network implements iNetwork {
         }
     }
 
+    @Override
+    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
+        id.saveAdditional(tag, registries);
+        var nodes = new ListTag();
+        for (var source : perSource.keySet()) {
+            var node = new CompoundTag();
+            source.saveAdditional(node, registries);
+            var member = perSource.get(source);
+            if (!member.legacyBlock) node.putBoolean("automatic", member.automatic);
+            node.putByte("faces", (byte) member.faces.stream().mapToInt(face -> 1 << face.ordinal()).sum());
+            var resources = new CompoundTag();
+            member.resourceFaces.forEach((resource, faces) -> resources.putByte(resource.toString(), (byte) faces.stream().mapToInt(face -> 1 << face.ordinal()).sum()));
+            node.put("resourceFaces", resources);
+            nodes.add(node);
+        }
+        tag.put("nodes", nodes);
+    }
+
     private void refreshNeighbour(BlockSource neighbour) {
         var state = manager.loadedState(neighbour.get());
         if (state == null || iWireBlock.is(state)) return;
@@ -437,25 +472,11 @@ public abstract class Network implements iNetwork {
     }
 
     @Override
-    public void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
-        id.saveAdditional(tag, registries);
-        var nodes = new ListTag();
-        for (var source : perSource.keySet()) {
-            var node = new CompoundTag();
-            source.saveAdditional(node, registries);
-            var member = perSource.get(source);
-            if (!member.legacyBlock) node.putBoolean("automatic", member.automatic);
-            node.putByte("faces", (byte) member.faces.stream().mapToInt(face -> 1 << face.ordinal()).sum());
-            nodes.add(node);
-        }
-        tag.put("nodes", nodes);
-    }
-
-    @Override
     public void loadAdditional(CompoundTag tag, HolderLookup.Provider registries, MinecraftServer server) {
         if (!beginChange()) return;
         for (var source : List.copyOf(perSource.keySet())) onRemoved(source, null);
         id.loadAdditional(tag, registries);
+        var legacyResource = tag.contains("resource") ? ResourceLocation.tryParse(tag.getString("resource")) : null;
         for (var node : tag.getList("nodes", Tag.TAG_COMPOUND)) {
             var source = iSource.load((CompoundTag) node, registries, server);
             if (source == null) continue;
@@ -470,7 +491,37 @@ public abstract class Network implements iNetwork {
                 for (var face : Direction.values())
                     if ((mask & (1 << face.ordinal())) != 0) member.faces.add(face);
             }
+            var resources = data.getCompound("resourceFaces");
+            for (var name : resources.getAllKeys()) {
+                var resource = ResourceLocation.tryParse(name);
+                if (resource == null) continue;
+                var faces = EnumSet.noneOf(Direction.class);
+                int resourceMask = resources.getByte(name);
+                for (var face : Direction.values()) if ((resourceMask & (1 << face.ordinal())) != 0) faces.add(face);
+                member.resourceFaces.put(resource, faces);
+            }
+            if (legacyResource != null && !member.faces.isEmpty() && !data.contains("resourceFaces"))
+                member.resourceFaces.put(legacyResource, Set.copyOf(member.faces));
             restoreStorage(source);
+        }
+    }
+
+    private static final class Node {
+        // A node can have both a manually registered handle and discovered handles for the
+        // same storage; the latter are replaced as the live adapter changes.
+        private ChunkSource chunk;
+        // True when this node was discovered from world topology rather than explicitly registered.
+        private boolean automatic;
+        private boolean legacyBlock;
+        private Set<Direction> faces = Set.of();
+        private final Map<ResourceLocation, Set<Direction>> resourceFaces = new HashMap<>();
+        private final Set<Handle> handles = new LinkedHashSet<>();
+
+        private boolean add(iUniStorage<?> storage, boolean supplied) {
+            if (handles.contains(new Handle(storage, true))) return false;
+            if (!handles.add(new Handle(storage, supplied))) return false;
+            // Promoting a discovered handle to manual ownership keeps the same live handle.
+            return !supplied || !handles.remove(new Handle(storage, false));
         }
     }
 

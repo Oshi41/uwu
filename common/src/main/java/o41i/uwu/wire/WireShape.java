@@ -3,13 +3,16 @@ package o41i.uwu.wire;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import o41i.uwu.wire.WireGeometry.Cell;
 
 import java.util.Map;
@@ -29,27 +32,50 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     private static final double STRIPE_HEIGHT = 1.0625 / 16;
     private static final double STRIPE_HALF_WIDTH = 0.75 / 16;
 
+    public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face,
+                               Set<Direction> connectorDirections) {
+        return at(state, level, pos, face, connectorDirections, null);
+    }
+
     // Bounded by six faces with four three-way ends each. No world references in the cache.
     private static final Map<Layout, WireShape> SHAPES = new ConcurrentHashMap<>();
 
-    private enum End { STOP, EDGE, CONNECTOR, WRAP }
+    public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face,
+                               Set<Direction> connectorDirections, ResourceLocation resource) {
+        return at(state, level, pos, face, connectorDirections, resource, null);
+    }
 
     public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face) {
         return at(state, level, pos, face, Set.of());
     }
 
     public static WireShape at(BlockState state, BlockGetter level, BlockPos pos, Direction face,
-                               Set<Direction> connectorDirections) {
+                               Set<Direction> connectorDirections, ResourceLocation resource, Lane lane) {
         Direction u = firstTangent(face);
         Direction v = u.getClockWise(face.getAxis());
-        var origin = Cell.of(state);
-        Function<BlockPos, Cell> read = target -> target == pos ? origin : neighbor(level, target);
-        Layout layout = new Layout(face,
+        var origin = resource == null ? Cell.of(state) : resourceCell(level, pos, state, resource);
+        Function<BlockPos, Cell> read = target -> target.equals(pos) ? origin
+                : resource == null ? neighbor(level, target) : resourceNeighbor(level, target, resource);
+        Layout layout = new Layout(face, lane,
                 end(pos, face, u, read, connectorDirections),
                 end(pos, face, u.getOpposite(), read, connectorDirections),
                 end(pos, face, v, read, connectorDirections),
                 end(pos, face, v.getOpposite(), read, connectorDirections));
         return SHAPES.computeIfAbsent(layout, Layout::build);
+    }
+
+    private static Cell resourceNeighbor(BlockGetter level, BlockPos pos, ResourceLocation resource) {
+        if (level instanceof Level world && !world.hasChunkAt(pos)) return Cell.CLOSED;
+        return resourceCell(level, pos, level.getBlockState(pos), resource);
+    }
+
+    private static Cell resourceCell(BlockGetter level, BlockPos pos, BlockState state, ResourceLocation resource) {
+        Cell cell = Cell.of(state);
+        if (cell.faces().isEmpty()) return cell;
+        if (!(level.getBlockEntity(pos) instanceof iWireBlockEntity wire)) return Cell.CLOSED;
+        var faces = new java.util.HashSet<>(cell.faces());
+        faces.removeIf(face -> !wire.hasWire(resource, face));
+        return new Cell(false, Set.copyOf(faces));
     }
 
     private static Direction firstTangent(Direction face) {
@@ -77,15 +103,55 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
         return Cell.of(level.getBlockState(pos));
     }
 
-    private record Layout(Direction face, End forward, End back, End right, End left) {
+    // The two spare slots can be assigned explicitly to additional resource IDs.
+    public enum Lane {
+        ITEM(-1, -1), FLUID(1, 1), EXTRA_A(-1, 1), EXTRA_B(1, -1);
+
+        final int first;
+        final int second;
+
+        Lane(int first, int second) {
+            this.first = first;
+            this.second = second;
+        }
+    }
+
+    enum End {STOP, EDGE, CONNECTOR, WRAP}
+
+    record Layout(Direction face, Lane lane, End forward, End back, End right, End left) {
+        private static AABB extend(AABB box, Direction direction, End end, double radius, double height) {
+            if (end == End.STOP) return box;
+            double length = direction.getAxisDirection() == Direction.AxisDirection.POSITIVE
+                    ? 1 - box.max(direction.getAxis()) : box.min(direction.getAxis());
+            if (end == End.WRAP) length += height;
+            return box.expandTowards(direction.getStepX() * length, direction.getStepY() * length,
+                    direction.getStepZ() * length);
+        }
+
         WireShape build() {
-            return new WireShape(face, layer(HALF_WIDTH, HEIGHT), layer(STRIPE_HALF_WIDTH, STRIPE_HEIGHT));
+            double scale = lane == null ? 1 : 0.5;
+            return new WireShape(face, layer(HALF_WIDTH * scale, HEIGHT), layer(STRIPE_HALF_WIDTH * scale, STRIPE_HEIGHT));
+        }
+
+        private static VoxelShape span(AABB center, Direction axis, End positive, End negative,
+                                       double radius, double height) {
+            AABB arm = extend(center, axis, positive, radius, height);
+            return Shapes.create(extend(arm, axis.getOpposite(), negative, radius, height));
         }
 
         private VoxelShape layer(double radius, double height) {
             Direction u = firstTangent(face);
             Direction v = u.getClockWise(face.getAxis());
             Vec3 midpoint = new Vec3(0.5, 0.5, 0.5).relative(face, (1 - height) / 2);
+            if (lane != null) {
+                double first = lane.first / 16.0;
+                double second = lane.second / 16.0;
+                midpoint = switch (face.getAxis()) {
+                    case X -> midpoint.add(0, first, second);
+                    case Y -> midpoint.add(first, 0, second);
+                    case Z -> midpoint.add(first, second, 0);
+                };
+            }
             double width = 2 * radius;
             AABB center = switch (face.getAxis()) {
                 case X -> AABB.ofSize(midpoint, height, width, width);
@@ -97,19 +163,6 @@ public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
             if (right == End.STOP && left == End.STOP) return first;
             VoxelShape second = span(center, v, right, left, radius, height);
             return forward == End.STOP && back == End.STOP ? second : Shapes.or(first, second);
-        }
-
-        private static VoxelShape span(AABB center, Direction axis, End positive, End negative,
-                                       double radius, double height) {
-            AABB arm = extend(center, axis, positive, radius, height);
-            return Shapes.create(extend(arm, axis.getOpposite(), negative, radius, height));
-        }
-
-        private static AABB extend(AABB box, Direction direction, End end, double radius, double height) {
-            if (end == End.STOP) return box;
-            double length = 0.5 - radius + (end == End.WRAP ? height : 0);
-            return box.expandTowards(direction.getStepX() * length, direction.getStepY() * length,
-                    direction.getStepZ() * length);
         }
     }
 }

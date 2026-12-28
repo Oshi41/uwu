@@ -43,6 +43,16 @@ public class WireGameTests {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void sharedConnector(GameTestHelper helper) {
+        WireChecks.sharedConnector(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void resourceGeometry(GameTestHelper helper) {
+        WireChecks.resourceGeometry(helper);
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void visiblePartsCache(GameTestHelper helper) {
         WireChecks.visiblePartsCache(helper);
     }

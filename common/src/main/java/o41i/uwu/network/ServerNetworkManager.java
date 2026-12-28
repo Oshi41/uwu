@@ -25,6 +25,7 @@ import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.iSource;
 import o41i.uwu.api.wire.iWireBlock;
+import o41i.uwu.api.wire.iWireBlockEntity;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -121,6 +122,14 @@ public final class ServerNetworkManager extends SavedData implements iNetworkMan
     public void onBlockChanged(BlockPos pos, BlockState before, BlockState after) {
         boolean wire = iWireBlock.is(before) || iWireBlock.is(after);
         if (!wire && networksBySource.isEmpty()) return;
+        if (level != null && before.getBlock() == after.getBlock() && iWireBlock.is(after)
+                && level.getBlockEntity(pos) instanceof iWireBlockEntity entity) {
+            for (var face : MultifaceBlock.availableFaces(after)) {
+                if (!MultifaceBlock.hasFace(before, face)
+                        && entity.wireResources().stream().noneMatch(resource -> entity.hasWire(resource, face)))
+                    entity.addWire(UwuModCommon.ItemResource.id(), face);
+            }
+        }
         var source = new BlockSource(level, pos);
         if (!wire && !before.hasBlockEntity() && !after.hasBlockEntity()
                 && before.isAir() == after.isAir() && !networksBySource.containsKey(source)) return;
@@ -137,24 +146,6 @@ public final class ServerNetworkManager extends SavedData implements iNetworkMan
                     if (network.faces(adjacent).isEmpty()) continue;
                     seeds.add(neighbour);
                     if (after.hasBlockEntity() && network.contacts(adjacent, source)) affected.add(network);
-                }
-            }
-        }
-        // Extending a run cannot cut an existing bend unless two wires border the air gap.
-        if (before.isAir() && iWireBlock.is(after) && seeds.size() <= 2 && indexed(source).isEmpty()) {
-            var faces = MultifaceBlock.availableFaces(after);
-            if (faces.size() == 1) {
-                var owners = new LinkedHashSet<iNetwork>();
-                var routes = new WireRoutes(this::wireCell);
-                routes.neighbours(new WireRoutes.Track(pos, faces.iterator().next()), track -> {
-                    var block = new BlockSource(level, track.pos());
-                    for (var network : indexed(block)) {
-                        if (network.faces(block).contains(track.face())) owners.add(network);
-                    }
-                });
-                if (owners.size() == 1) {
-                    owners.getFirst().onBlockChanged(source, before, after);
-                    return;
                 }
             }
         }

@@ -21,9 +21,11 @@ import o41i.uwu.api.network.iNetworkManager;
 import o41i.uwu.api.source.*;
 import o41i.uwu.api.transfer.iTransferResult;
 import o41i.uwu.api.transfer.iWireResource;
+import o41i.uwu.wire.WireGeometry.Cell;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -47,6 +49,54 @@ class NetworkIndexTest {
                 ResourceLocation.fromNamespaceAndPath("uwu", "item");
         private static final ResourceLocation FLUID =
                 ResourceLocation.fromNamespaceAndPath("uwu", "fluid");
+    }
+
+    @Test
+    void resourceMembershipPersistsAfterNetworksMerge() {
+        var source = new BlockSource(null, BlockPos.ZERO);
+        var remote = new BlockSource(null, BlockPos.ZERO.east());
+        network.reconcileResources(java.util.Map.of(UwuResource.ITEM, java.util.Map.of(source, Set.of(Direction.DOWN))), Set.of());
+        var other = manager.create(new NetworkKey(new ChunkPos(1, 0), 43));
+        other.reconcileResources(java.util.Map.of(UwuResource.FLUID, java.util.Map.of(remote, Set.of(Direction.UP))), Set.of());
+        var merged = manager.merge(Set.of(network, other));
+        assertEquals(Set.of(Direction.DOWN), merged.faces(source, UwuResource.ITEM));
+        assertEquals(Set.of(Direction.UP), merged.faces(remote, UwuResource.FLUID));
+        manager.loadAdditional(manager.save(new CompoundTag(), null), null);
+        var restored = manager.fromSource(source).findFirst().orElseThrow();
+        assertEquals(Set.of(Direction.DOWN), restored.faces(source, UwuResource.ITEM));
+        assertEquals(Set.of(Direction.UP), restored.faces(remote, UwuResource.FLUID));
+    }
+
+    @Test
+    void topologyKeepsResourcesOnTheSameFaceInSeparateNetworks() {
+        var resources = Set.of(UwuResource.ITEM, UwuResource.FLUID);
+        var pos = BlockPos.ZERO;
+        var next = pos.east();
+        var proxy = (iNetworkManager) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{iNetworkManager.class}, (ignored, method, args) -> {
+                    return switch (method.getName()) {
+                        case "wireResources" -> args[0].equals(pos) || args[0].equals(next) ? resources : Set.of();
+                        case "wireCell" -> args[0].equals(pos) || args[0].equals(next)
+                                ? new Cell(false, Set.of(Direction.DOWN)) : Cell.AIR;
+                        case "create" ->
+                                manager.create(new NetworkKey(new ChunkPos((BlockPos) args[0]), 42, manager.fromSource(new BlockSource(null, pos)).count() + 1));
+                        default -> method.invoke(manager, args);
+                    };
+                });
+        new WireTopology(proxy).rebuild(Set.of(pos), Set.of());
+        var first = manager.fromSource(new BlockSource(null, pos)).toList();
+        var second = manager.fromSource(new BlockSource(null, next)).toList();
+        assertEquals(2, first.size());
+        assertEquals(Set.copyOf(first), Set.copyOf(second));
+        for (var resource : resources)
+            assertEquals(1, first.stream().filter(owner -> owner.faces(new BlockSource(null, pos), resource).contains(Direction.DOWN)).count());
+        var merged = manager.merge(Set.copyOf(first));
+        new WireTopology(proxy).rebuild(Set.of(pos), Set.of(merged));
+        assertEquals(List.of(merged), manager.fromSource(new BlockSource(null, pos)).toList());
+        for (var resource : resources) {
+            assertEquals(Set.of(Direction.DOWN), merged.faces(new BlockSource(null, pos), resource));
+            assertEquals(Set.of(Direction.DOWN), merged.faces(new BlockSource(null, next), resource));
+        }
     }
 
     @Test

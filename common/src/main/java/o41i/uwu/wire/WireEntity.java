@@ -78,6 +78,7 @@ public final class WireEntity extends BlockEntity implements iWireBlockEntity {
         setChanged();
         invalidateVisibleParts();
         if (level != null) {
+            WireVisualCache.blockChanged(level, worldPosition);
             var manager = iNetworkManager.get(level);
             if (manager != null) manager.onWireTopologyChanged(worldPosition);
             if (!level.isClientSide) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
@@ -114,6 +115,7 @@ public final class WireEntity extends BlockEntity implements iWireBlockEntity {
             }
         }
         invalidateVisibleParts();
+        if (level != null) WireVisualCache.blockChanged(level, worldPosition);
     }
 
     @Override

@@ -11,6 +11,7 @@ import o41i.uwu.api.source.iSource;
 import o41i.uwu.wire.WireGeometry.Cell;
 
 import java.util.*;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 /** Index shared component lists, never the quadratic set of directed pairs. */
@@ -24,21 +25,20 @@ final class NetworkRoutes implements iRoutes {
     private final ImmutableListMultimap<iUniStorage<?>, Endpoint> byStorage;
     private final ImmutableListMultimap<ResourceLocation, Endpoint> byResource;
 
-    static NetworkRoutes empty(NetworkKey network) {
-        return new NetworkRoutes(network, new WireRoutes(pos -> Cell.CLOSED), Map.of());
-    }
-
     // Terminals arrive in selection order. A terminal may touch several disjoint components.
-    NetworkRoutes(NetworkKey network, WireRoutes geometry, Map<BlockPos, List<Endpoint>> terminals) {
+    NetworkRoutes(NetworkKey network, Function<ResourceLocation, WireRoutes> geometries, Map<BlockPos, List<Endpoint>> terminals) {
         this.network = network;
         for (var endpoints : terminals.values()) {
             for (var endpoint : endpoints) {
                 members.put(endpoint, new Membership(members.size(), new ArrayList<>()));
             }
         }
-        for (var pos : terminals.keySet()) {
-            collect(pos, geometry, terminals);
-            for (var side : Direction.values()) collect(pos.relative(side), geometry, terminals);
+        for (var resource : members.keySet().stream().map(endpoint -> endpoint.storage().resource().id()).distinct().toList()) {
+            var geometry = geometries.apply(resource);
+            for (var pos : terminals.keySet()) {
+                collect(pos, geometry, terminals, resource);
+                for (var side : Direction.values()) collect(pos.relative(side), geometry, terminals, resource);
+            }
         }
 
         var sources = ImmutableListMultimap.<iSource<?>, Endpoint>builder();
@@ -54,13 +54,17 @@ final class NetworkRoutes implements iRoutes {
         byResource = resources.build();
     }
 
-    private void collect(BlockPos pos, WireRoutes geometry, Map<BlockPos, List<Endpoint>> terminals) {
+    static NetworkRoutes empty(NetworkKey network) {
+        return new NetworkRoutes(network, resource -> new WireRoutes(pos -> Cell.CLOSED), Map.of());
+    }
+
+    private void collect(BlockPos pos, WireRoutes geometry, Map<BlockPos, List<Endpoint>> terminals, ResourceLocation resource) {
         for (var face : geometry.cell(pos).faces()) {
             var start = new WireRoutes.Track(pos, face);
             if (geometry.visited(start)) continue;
             var component = new HashSet<Endpoint>();
             geometry.walk(start, track -> track.contacts(contact ->
-                    component.addAll(terminals.getOrDefault(contact, List.of()))));
+                    terminals.getOrDefault(contact, List.of()).stream().filter(endpoint -> resource.equals(endpoint.storage().resource().id())).forEach(component::add)));
             var compatible = new HashMap<ResourceLocation, List<Endpoint>>();
             for (var endpoint : component) {
                 compatible.computeIfAbsent(endpoint.storage().resource().id(), ignored -> new ArrayList<>()).add(endpoint);

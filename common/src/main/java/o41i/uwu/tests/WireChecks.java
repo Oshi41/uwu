@@ -240,6 +240,47 @@ public final class WireChecks {
         test.succeed();
     }
 
+    public static void sharedConnector(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(2, 2, 2));
+        var state = UwuModCommon.WireBlock.get().defaultBlockState()
+                .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true)
+                .setValue(MultifaceBlock.getFaceProperty(Direction.WEST), true);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.west(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, state);
+        var entity = (iWireBlockEntity) level.getBlockEntity(pos);
+        entity.addWire(UwuModCommon.FluidResource.id(), Direction.DOWN);
+        entity.addWire(UwuModCommon.FluidResource.id(), Direction.WEST);
+        level.setBlockAndUpdate(pos.north(), Blocks.CHEST.defaultBlockState());
+        var connectors = WireConnector.attached(level, pos, level.getBlockState(pos));
+        test.assertTrue(connectors.stream().filter(connector -> connector.direction() == Direction.NORTH).count() == 1,
+                "Multiple wire faces and resources must share one connector per direction");
+        test.succeed();
+    }
+
+    public static void resourceGeometry(GameTestHelper test) {
+        var level = test.getLevel();
+        var pos = test.absolutePos(new BlockPos(2, 2, 2));
+        var state = UwuModCommon.WireBlock.get().defaultBlockState()
+                .setValue(MultifaceBlock.getFaceProperty(Direction.DOWN), true);
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos.east().below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, state);
+        level.setBlockAndUpdate(pos.east(), state);
+        var neighbor = (iWireBlockEntity) level.getBlockEntity(pos.east());
+        neighbor.initializeWire(UwuModCommon.FluidResource.id(), Direction.DOWN);
+        var item = UwuModCommon.ItemResource.id();
+        var disconnected = WireShape.at(state, level, pos, Direction.DOWN, Set.of(), item);
+        test.assertTrue(disconnected.body().bounds().maxX < 1,
+                "Different resources must not form a visible connection");
+        neighbor.addWire(item, Direction.DOWN);
+        var connected = WireShape.at(state, level, pos, Direction.DOWN, Set.of(), item);
+        test.assertTrue(connected.body().bounds().maxX == 1,
+                "Matching resources must connect even when another resource is present");
+        test.succeed();
+    }
+
     public static void visiblePartsCache(GameTestHelper test) {
         var level = test.getLevel();
         var pos = test.absolutePos(new BlockPos(2, 2, 2));
