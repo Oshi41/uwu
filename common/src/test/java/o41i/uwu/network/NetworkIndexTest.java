@@ -1,29 +1,26 @@
 package o41i.uwu.network;
 
+import net.minecraft.SharedConstants;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.SharedConstants;
+import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.Bootstrap;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.core.HolderLookup;
-import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.network.NetworkKey;
-import o41i.uwu.api.source.BlockSource;
-import o41i.uwu.api.source.ChunkSource;
-import o41i.uwu.api.source.EntitySource;
-import o41i.uwu.api.source.ItemStackSource;
-import o41i.uwu.api.source.iSource;
+import o41i.uwu.api.source.*;
 import o41i.uwu.api.transfer.iTransferResult;
-import org.junit.jupiter.api.Test;
+import o41i.uwu.api.transfer.iWireResource;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -352,15 +349,15 @@ class NetworkIndexTest {
         network.onAdd(source, fluidStorage);
 
         assertEquals(List.of(itemStorage),
-                network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resourceId())).toList());
+                network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resource().id())).toList());
         assertEquals(List.of(fluidStorage),
-                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resourceId())).toList());
+                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resource().id())).toList());
         assertEquals(2, network.storages(source).count());
 
         network.onRemoved(source, itemStorage);
-        assertTrue(network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resourceId())).findAny().isEmpty());
+        assertTrue(network.storages(source).filter(s -> UwuResource.ITEM.equals(s.resource().id())).findAny().isEmpty());
         assertEquals(List.of(fluidStorage),
-                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resourceId())).toList());
+                network.storages(source).filter(s -> UwuResource.FLUID.equals(s.resource().id())).toList());
     }
 
     @Test
@@ -377,7 +374,7 @@ class NetworkIndexTest {
         network.onAdd(source, storage);
 
         var newChunk = new ChunkSource(null, entity.chunkPosition());
-        assertFalse(oldChunk.equals(newChunk));
+        assertNotEquals(oldChunk, newChunk);
         assertTrue(manager.fromSource(source).anyMatch(value -> value == network));
         assertTrue(manager.fromSource(newChunk).anyMatch(value -> value == network));
         assertTrue(manager.fromSource(oldChunk).findAny().isEmpty());
@@ -413,35 +410,38 @@ class NetworkIndexTest {
         assertThrows(UnsupportedOperationException.class, () -> network.storages(source).toList().clear());
     }
 
-    private static final class Storage implements iUniStorage<Object> {
-        private final ResourceLocation resourceId;
+    private record Storage(iWireResource<Object> resource) implements iUniStorage<Object> {
+            private Storage() {
+                this(UwuResource.ITEM);
+            }
 
-        private Storage() {
-            this(UwuResource.ITEM);
-        }
+            private Storage(ResourceLocation resourceId) {
+                this(new iWireResource<>() {
+                    @Override
+                    public ResourceLocation id() {
+                        return resourceId;
+                    }
 
-        private Storage(ResourceLocation resourceId) {
-            this.resourceId = resourceId;
-        }
+                    @Override
+                    public iUniStorage<Object> create(iSource<?> source) {
+                        return null;
+                    }
+                });
+            }
 
-        @Override
-        public ResourceLocation resourceId() {
-            return resourceId;
-        }
+            @Override
+            public List<iUniStack<Object>> stacks() {
+                return List.of();
+            }
 
-        @Override
-        public List<iUniStack<Object>> stacks() {
-            return List.of();
-        }
+            @Override
+            public iTransferResult<Object> extract(List<iUniStack<Object>> stacks, boolean simulate) {
+                throw new AssertionError();
+            }
 
-        @Override
-        public iTransferResult<Object> extract(List<iUniStack<Object>> stacks, boolean simulate) {
-            throw new AssertionError();
+            @Override
+            public iTransferResult<Object> insert(List<iUniStack<Object>> stacks, boolean simulate) {
+                throw new AssertionError();
+            }
         }
-
-        @Override
-        public iTransferResult<Object> insert(List<iUniStack<Object>> stacks, boolean simulate) {
-            throw new AssertionError();
-        }
-    }
 }

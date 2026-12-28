@@ -47,7 +47,7 @@ final class NetworkRoutes implements iRoutes {
         for (var endpoint : members.keySet()) {
             sources.put(endpoint.source(), endpoint);
             storages.put(endpoint.storage(), endpoint);
-            resources.put(endpoint.storage().resourceId(), endpoint);
+            resources.put(endpoint.storage().resource().id(), endpoint);
         }
         bySource = sources.build();
         byStorage = storages.build();
@@ -63,7 +63,7 @@ final class NetworkRoutes implements iRoutes {
                     component.addAll(terminals.getOrDefault(contact, List.of()))));
             var compatible = new HashMap<ResourceLocation, List<Endpoint>>();
             for (var endpoint : component) {
-                compatible.computeIfAbsent(endpoint.storage().resourceId(), ignored -> new ArrayList<>()).add(endpoint);
+                compatible.computeIfAbsent(endpoint.storage().resource().id(), ignored -> new ArrayList<>()).add(endpoint);
             }
             for (var group : compatible.values()) {
                 if (group.size() < 2) continue;

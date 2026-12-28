@@ -18,7 +18,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** A visible terminal between a wire track and one adjacent storage endpoint. */
+/**
+ * A visible terminal between a wire track and one adjacent storage endpoint.
+ *
+ * <p>Only one wire-owned connector is emitted when several neighbouring wire blocks can
+ * contact the same inventory; the position tie-break avoids duplicate but competing meshes.</p>
+ */
 public record WireConnector(BlockPos endpoint, Direction face, Direction direction) {
     private static final Direction[] DIRECTIONS = Direction.values();
     private static final double DEPTH = 2.0 / 16;

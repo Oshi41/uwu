@@ -50,6 +50,8 @@ public final class WireNetworkHighlight {
         }
 
         long tick = level.getGameTime();
+        // Reuse the client snapshot between probes; only topology changes or elapsed refresh
+        // ticks justify another world traversal.
         if (network != ClientNetwork.EMPTY && tick - lastRefreshTick < REFRESH_INTERVAL_TICKS) return;
         lastRefreshTick = tick;
         var next = ClientNetwork.capture(level, selected);

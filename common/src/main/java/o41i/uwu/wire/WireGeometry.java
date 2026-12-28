@@ -9,10 +9,20 @@ import o41i.uwu.UwuModCommon;
 import java.util.Set;
 import java.util.function.Function;
 
-/** Surface connectivity shared by rendering, topology and storage routing. */
+/**
+ * Surface connectivity rules shared by placement, routing, rendering, and storage discovery.
+ *
+ * <p>A wire is represented by block-local faces rather than 3D volume.  These helpers answer
+ * whether two tracks meet locally, across a straight edge, or around a convex outside corner.</p>
+ */
 public final class WireGeometry {
     private WireGeometry() {}
 
+    /**
+     * The four ways a track ending in {@code along} can continue.
+     * NONE means no connection; INSIDE stays on the current face, STRAIGHT crosses into an
+     * adjacent block, and OUTSIDE wraps around a convex bend.
+     */
     public enum Edge { NONE, INSIDE, STRAIGHT, OUTSIDE }
 
     public record Cell(boolean air, Set<Direction> faces) {

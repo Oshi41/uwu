@@ -8,7 +8,12 @@ import java.util.*;
 
 import static o41i.uwu.wire.WireGeometry.isWire;
 
-/** One snapshot of the loaded wire components touched by a block or chunk change. */
+/**
+ * Rebuilds loaded wire components after a block or chunk change.
+ *
+ * <p>Seeds limit the traversal, but old network members are included when possible because
+ * deleting a bridge removes the path needed to discover that components should split.</p>
+ */
 final class WireTopology {
     private final NetworkManager manager;
     private final WireRoutes routes;
@@ -44,7 +49,9 @@ final class WireTopology {
             }
         }
 
-        // An old network can survive in only one component. Give the largest part first choice.
+        // An old network can survive in only one component.  Give the largest part first
+        // choice, preserving contiguous membership and preventing a single old network from
+        // being duplicated across every resulting component.
         parts.sort(Comparator.comparingInt((Component part) -> part.wires.size()).reversed());
         var claimed = new HashSet<Network>();
         for (var part : parts) {

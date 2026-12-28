@@ -15,7 +15,7 @@ public interface iRoutes {
 
     record Route(Endpoint from, Endpoint to) {
         public ResourceLocation resource() {
-            return from.storage().resourceId();
+            return from.storage().resource().id();
         }
     }
 

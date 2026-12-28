@@ -5,15 +5,15 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.resources.ResourceLocation;
-import o41i.uwu.UwuModCommon;
 import net.minecraft.world.level.block.entity.BlockEntity;
+import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
 import o41i.uwu.api.source.BlockSource;
 import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.ItemStackSource;
 import o41i.uwu.api.source.iSource;
+import o41i.uwu.api.transfer.iWireResource;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -29,8 +29,8 @@ public class ItemStackStorage implements iUniStorage<ItemStack> {
     }
 
     @Override
-    public ResourceLocation resourceId() {
-        return UwuModCommon.rc("item");
+    public iWireResource<ItemStack> resource() {
+        return UwuModCommon.ItemResource.get();
     }
 
     @Nullable

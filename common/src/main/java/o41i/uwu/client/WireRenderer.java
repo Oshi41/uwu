@@ -119,6 +119,8 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     }
 
     private static List<Line> bakeNetworkOutline(ClientNetwork network) {
+        // A Set de-duplicates shared edges between adjacent highlighted wire shapes and
+        // canonicalizes each segment so equal but reversed coordinates hash identically.
         var lines = new HashSet<Line>();
         network.wires().forEach((pos, parts) -> {
             for (var part : parts) addShapeEdges(lines, part.body(), pos);

@@ -185,7 +185,7 @@ This is a reachability check. It does not provide shortest paths, bottlenecks, t
 
 `iUniStorage<T>` provides:
 
-- `resourceId()` to identify the resource category;
+- `resource()` to identify the `iWireResource<T>` category;
 - `stacks()` to inspect available resources;
 - `extract(requests, simulate)` to remove resources;
 - `insert(requests, simulate)` to add resources.

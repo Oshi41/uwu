@@ -417,8 +417,18 @@ public final class NetworkChecks {
 
     private static final class Probe implements iUniStorage<Object> {
         @Override
-        public ResourceLocation resourceId() {
-            return UwuModCommon.rc("item");
+        public o41i.uwu.api.transfer.iWireResource<Object> resource() {
+            return new o41i.uwu.api.transfer.iWireResource<>() {
+                @Override
+                public ResourceLocation id() {
+                    return UwuModCommon.rc("item");
+                }
+
+                @Override
+                public iUniStorage<Object> create(o41i.uwu.api.source.iSource<?> source) {
+                    return null;
+                }
+            };
         }
         @Override
         public List<iUniStack<Object>> stacks() {

@@ -16,10 +16,17 @@ import java.util.function.Function;
 /**
  * One breadth-first search per connected group of wire faces. Create a fresh instance
  * for each recalculation so cached block states and visited faces belong to one layout.
+ *
+ * <p>The search key is a (block position, face) pair: one block can carry two tracks that
+ * meet at a point in space but must not be considered electrically connected.</p>
  */
 public final class WireRoutes {
     // Opposite faces can occupy the same block without touching. Position alone would merge them.
     public record Track(BlockPos pos, Direction face) {
+        /**
+         * Enumerates the local side of this track and every adjacent block in the route's
+         * contact plane.  Opposite faces are kept distinct by the caller's Track key.
+         */
         public void contacts(Consumer<BlockPos> accept) {
             accept.accept(pos);
             for (var side : DIRECTIONS) {

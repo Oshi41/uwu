@@ -33,7 +33,11 @@ import java.util.stream.Stream;
 import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
- * Source identity survives chunk unloads independently of runtime storage handles.
+ * Runtime membership model for one network.
+ *
+ * <p>Block and entity positions are kept as stable source identities, while storage adapters
+ * are refreshed independently when chunks load or unload.  This lets a network retain its
+ * topology through unloads without retaining stale inventory or block-state handles.</p>
  */
 public abstract class Network implements iNetwork {
     private final iNetworkManager manager;
@@ -43,18 +47,23 @@ public abstract class Network implements iNetwork {
     private final Map<iSource<?>, Node> perSource = new HashMap<>();
     private final SetMultimap<ChunkSource, iSource<?>> sourcesByChunk = HashMultimap.create();
 
-    private static final class Node {
-        private ChunkSource chunk;
-        private boolean automatic;
-        private boolean legacyBlock;
-        private Set<Direction> faces = Set.of();
-        private final Set<Handle> handles = new LinkedHashSet<>();
-
-        private boolean add(iUniStorage<?> storage, boolean supplied) {
-            if (handles.contains(new Handle(storage, true))) return false;
-            if (!handles.add(new Handle(storage, supplied))) return false;
-            // Promoting a discovered handle to manual ownership keeps the same live handle.
-            return !supplied || !handles.remove(new Handle(storage, false));
+    void absorb(Network other) {
+        if (!beginChange()) return;
+        for (var source : List.copyOf(other.perSource.keySet())) {
+            var original = other.perSource.get(source);
+            var prior = perSource.get(source);
+            var target = register(source);
+            if (prior == null) target.legacyBlock = original.legacyBlock;
+            target.automatic = original.automatic && (prior == null || prior.automatic);
+            if (!original.faces.isEmpty()) target.faces = original.faces;
+            for (var handle : original.handles) {
+                // Shared inventories can have a different adapter for the same resource in each network.
+                if (!handle.supplied() && target.handles.stream().anyMatch(existing ->
+                        !existing.supplied() && existing.storage().resource().equals(handle.storage().resource())))
+                    continue;
+                if (target.add(handle.storage(), handle.supplied())) afterAdd(source, handle.storage());
+            }
+            other.onRemoved(source, null);
         }
     }
 
@@ -85,24 +94,36 @@ public abstract class Network implements iNetwork {
         return perSource.size();
     }
 
-    void absorb(Network other) {
-        if (!beginChange()) return;
-        for (var source : List.copyOf(other.perSource.keySet())) {
-            var original = other.perSource.get(source);
-            var prior = perSource.get(source);
-            var target = register(source);
-            if (prior == null) target.legacyBlock = original.legacyBlock;
-            target.automatic = original.automatic && (prior == null || prior.automatic);
-            if (!original.faces.isEmpty()) target.faces = original.faces;
-            for (var handle : original.handles) {
-                // Shared inventories can have a different adapter for the same resource in each network.
-                if (!handle.supplied() && target.handles.stream().anyMatch(existing ->
-                        !existing.supplied() && existing.storage().resourceId().equals(handle.storage().resourceId())))
-                    continue;
-                if (target.add(handle.storage(), handle.supplied())) afterAdd(source, handle.storage());
-            }
-            other.onRemoved(source, null);
+    @Override
+    public iRoutes recalculateRoutes() {
+        if (!beginChange()) return NetworkRoutes.empty(id);
+        // Route endpoints are indexed by block position.  Sorting within a position makes
+        // route iteration deterministic across HashMap and multimap implementations.
+        var terminals = new TreeMap<BlockPos, List<Endpoint>>();
+        for (var entry : perSource.entrySet()) {
+            var source = entry.getKey();
+            var node = entry.getValue();
+            if (node.handles.isEmpty()) continue;
+            BlockPos pos;
+            if (source instanceof BlockSource block && block.get().level() == manager.level()) {
+                pos = BlockPos.of(block.get().asLong());
+            } else if (source instanceof EntitySource<?> entity) {
+                pos = entityPosition(entity);
+                entityPositions.put(entity, pos);
+                if (pos == null) continue;
+                register(entity);
+            } else continue;
+            if (manager.loadedState(pos) == null) continue;
+            var endpoints = terminals.computeIfAbsent(pos, ignored -> new ArrayList<>());
+            for (var handle : node.handles) endpoints.add(new Endpoint(source, handle.storage()));
         }
+        // BlockPos uses Y, Z, X order. Handles tied on source and resource keep registration order.
+        var order = Comparator.comparing((Endpoint endpoint) -> endpoint.storage().resource().id())
+                .thenComparing(endpoint -> endpoint.source() instanceof EntitySource<?> entity
+                        ? entity.get().getUUID() : null, Comparator.nullsFirst(Comparator.naturalOrder()));
+        terminals.values().forEach(endpoints -> endpoints.sort(order));
+        cachedRoutes = new NetworkRoutes(id, new WireRoutes(this::routeCell), terminals);
+        return cachedRoutes;
     }
 
     @Override
@@ -147,33 +168,19 @@ public abstract class Network implements iNetwork {
     }
 
     @Override
-    public iRoutes recalculateRoutes() {
-        if (!beginChange()) return NetworkRoutes.empty(id);
-        var terminals = new TreeMap<BlockPos, List<Endpoint>>();
-        for (var entry : perSource.entrySet()) {
-            var source = entry.getKey();
-            var node = entry.getValue();
-            if (node.handles.isEmpty()) continue;
-            BlockPos pos;
-            if (source instanceof BlockSource block && block.get().level() == manager.level()) {
-                pos = BlockPos.of(block.get().asLong());
-            } else if (source instanceof EntitySource<?> entity) {
-                pos = entityPosition(entity);
-                entityPositions.put(entity, pos);
-                if (pos == null) continue;
-                register(entity);
-            } else continue;
-            if (manager.loadedState(pos) == null) continue;
-            var endpoints = terminals.computeIfAbsent(pos, ignored -> new ArrayList<>());
-            for (var handle : node.handles) endpoints.add(new Endpoint(source, handle.storage()));
+    public void onBlockChanged(BlockSource source, BlockState oldState, BlockState newState) {
+        if (!beginChange()) return;
+        // A block becoming or ceasing to be wire infrastructure requires removal of the whole
+        // old member; topology rebuilding later discovers and attaches the replacement state.
+        if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
+        if (isWire(newState)) {
+            var node = register(source);
+            node.automatic = true;
+            node.faces = MultifaceBlock.availableFaces(newState);
+            discover(source);
+        } else if (newState.hasBlockEntity()) {
+            refreshStorage(source);
         }
-        // BlockPos uses Y, Z, X order. Handles tied on source and resource keep registration order.
-        var order = Comparator.comparing((Endpoint endpoint) -> endpoint.storage().resourceId())
-                .thenComparing(endpoint -> endpoint.source() instanceof EntitySource<?> entity
-                        ? entity.get().getUUID() : null, Comparator.nullsFirst(Comparator.naturalOrder()));
-        terminals.values().forEach(endpoints -> endpoints.sort(order));
-        cachedRoutes = new NetworkRoutes(id, new WireRoutes(this::routeCell), terminals);
-        return cachedRoutes;
     }
 
     private Cell routeCell(BlockPos pos) {
@@ -311,17 +318,21 @@ public abstract class Network implements iNetwork {
         if (node.chunk != null) detach(node.chunk, source);
     }
 
-    @Override
-    public void onBlockChanged(BlockSource source, BlockState oldState, BlockState newState) {
-        if (!beginChange()) return;
-        if (oldState.getBlock() != newState.getBlock()) onRemoved(source, null);
-        if (isWire(newState)) {
-            var node = register(source);
-            node.automatic = true;
-            node.faces = MultifaceBlock.availableFaces(newState);
-            discover(source);
-        } else if (newState.hasBlockEntity()) {
-            refreshStorage(source);
+    private static final class Node {
+        // A node can have both a manually registered handle and discovered handles for the
+        // same storage; the latter are replaced as the live adapter changes.
+        private ChunkSource chunk;
+        // True when this node was discovered from world topology rather than explicitly registered.
+        private boolean automatic;
+        private boolean legacyBlock;
+        private Set<Direction> faces = Set.of();
+        private final Set<Handle> handles = new LinkedHashSet<>();
+
+        private boolean add(iUniStorage<?> storage, boolean supplied) {
+            if (handles.contains(new Handle(storage, true))) return false;
+            if (!handles.add(new Handle(storage, supplied))) return false;
+            // Promoting a discovered handle to manual ownership keeps the same live handle.
+            return !supplied || !handles.remove(new Handle(storage, false));
         }
     }
 

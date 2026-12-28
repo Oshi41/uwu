@@ -17,7 +17,12 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
-/** One surface track. All lengths are in block units. */
+/**
+ * The baked geometry for one surface track.
+ *
+ * <p>Lengths are in block units, and layout identity contains only face and end classifications.
+ * Consequently identical layouts share a cached instance across all world positions.</p>
+ */
 public record WireShape(Direction face, VoxelShape body, VoxelShape stripe) {
     private static final double HEIGHT = 1.0 / 16;
     private static final double HALF_WIDTH = 1.5 / 16;

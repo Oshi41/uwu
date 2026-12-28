@@ -11,7 +11,9 @@ import o41i.uwu.api.network.NetworkKey;
 import o41i.uwu.api.network.iRoutes;
 import o41i.uwu.api.network.iRoutes.Endpoint;
 import o41i.uwu.api.source.BlockSource;
+import o41i.uwu.api.source.iSource;
 import o41i.uwu.api.transfer.iTransferResult;
+import o41i.uwu.api.transfer.iWireResource;
 import o41i.uwu.wire.WireGeometry.Cell;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -130,20 +132,34 @@ class NetworkRoutesTest {
         assertEquals(0, network.routes().all().count());
     }
 
-    private static final class Storage implements iUniStorage<Object> {
-        private final ResourceLocation resource;
+    private record Storage(iWireResource<Object> resource) implements iUniStorage<Object> {
+            Storage(ResourceLocation resource) {
+                this(new iWireResource<>() {
+                    @Override
+                    public ResourceLocation id() {
+                        return resource;
+                    }
 
-        Storage(ResourceLocation resource) {
-            this.resource = resource;
-        }
+                    @Override
+                    public iUniStorage<Object> create(iSource<?> source) {
+                        return null;
+                    }
+                });
+            }
 
-        @Override public ResourceLocation resourceId() { return resource; }
-        @Override public List<iUniStack<Object>> stacks() { throw new AssertionError(); }
-        @Override public iTransferResult<Object> extract(List<iUniStack<Object>> stacks, boolean simulate) {
+        @Override
+        public List<iUniStack<Object>> stacks() {
             throw new AssertionError();
         }
-        @Override public iTransferResult<Object> insert(List<iUniStack<Object>> stacks, boolean simulate) {
-            throw new AssertionError();
+
+        @Override
+        public iTransferResult<Object> extract(List<iUniStack<Object>> stacks, boolean simulate) {
+                throw new AssertionError();
+            }
+
+        @Override
+        public iTransferResult<Object> insert(List<iUniStack<Object>> stacks, boolean simulate) {
+                throw new AssertionError();
+            }
         }
-    }
 }

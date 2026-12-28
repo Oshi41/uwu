@@ -33,7 +33,10 @@ import java.util.stream.Stream;
 import static o41i.uwu.wire.WireGeometry.isWire;
 
 /**
- * Owns persisted networks and indexes direct and indirect source membership.
+ * Owns persisted networks and the source-to-network membership index.
+ *
+ * <p>This manager is server authoritative: block callbacks update live membership here,
+ * while {@link WireTopology} reparents connected wire components after changes.</p>
  */
 public final class NetworkManager extends SavedData implements iNetworkManager {
     private final ServerLevel level;
@@ -226,6 +229,8 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     }
 
     Network merge(Set<Network> connected) {
+        // Prefer the oldest network, then the one with the most sources, so merges are
+        // deterministic and preserve the most stable identity when several components join.
         var survivor = Collections.min(connected, SURVIVOR_PRIORITY);
         for (var network : connected) {
             if (network != survivor) survivor.absorb(network);
