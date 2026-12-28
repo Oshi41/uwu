@@ -2,20 +2,20 @@ package o41i.uwu.tests;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.MultifaceBlock;
-import net.minecraft.gametest.framework.GameTestHelper;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.level.GameType;
-import net.minecraft.resources.ResourceLocation;
 import o41i.uwu.UwuModCommon;
 import o41i.uwu.api.iUniStack;
 import o41i.uwu.api.iUniStorage;
@@ -24,6 +24,7 @@ import o41i.uwu.api.source.ChunkSource;
 import o41i.uwu.api.source.EntitySource;
 import o41i.uwu.api.source.ItemStackSource;
 import o41i.uwu.api.transfer.iTransferResult;
+import o41i.uwu.item.WireProbeItem;
 import o41i.uwu.network.NetworkManager;
 import o41i.uwu.network.WireRoutes;
 import o41i.uwu.wire.WireBlock;
@@ -353,8 +354,22 @@ public final class NetworkChecks {
         level.removeBlock(wirePos.west(), false);
         test.assertTrue(manager.fromSource(source).count() == 2,
                 "Opposite faces stayed connected after losing the side support");
+        var supportHit = new BlockHitResult(Vec3.atCenterOf(wirePos.below()), Direction.UP, wirePos.below(), false);
+        var support = new UseOnContext(player, InteractionHand.MAIN_HAND, supportHit);
+        test.assertTrue(!UwuModCommon.WireProbe.get().useOn(support).consumesAction(),
+                "Probing an unrelated support selected a nearby wire");
         var selected = new HashSet<WireRoutes.Track>();
-        var floor = new WireRoutes.Track(wirePos, Direction.DOWN);
+        var floorHit = new BlockHitResult(wirePos.getCenter().add(0, -0.44, 0), Direction.UP, wirePos, false);
+        var ceilingHit = new BlockHitResult(wirePos.getCenter().add(0, 0.44, 0), Direction.DOWN, wirePos, false);
+        var floor = WireProbeItem.clickedTrack(new UseOnContext(player, InteractionHand.MAIN_HAND, floorHit));
+        var ceiling = WireProbeItem.clickedTrack(new UseOnContext(player, InteractionHand.MAIN_HAND, ceilingHit));
+        test.assertTrue(new WireRoutes.Track(wirePos, Direction.DOWN).equals(floor)
+                        && new WireRoutes.Track(wirePos, Direction.UP).equals(ceiling),
+                "Probe did not select the clicked wire face");
+        var lower = manager.fromWire(wirePos, floor.face());
+        var upper = manager.fromWire(wirePos, ceiling.face());
+        test.assertTrue(lower != null && upper != null && lower != upper,
+                "The probe reported the same network for opposite faces");
         WireRoutes.visitConnected(level, wire, floor, selected::add);
         test.assertTrue(selected.equals(Set.of(floor)), "Probe traversal included the disconnected ceiling face");
         level.setBlockAndUpdate(wirePos.west(), Blocks.STONE.defaultBlockState());

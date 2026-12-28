@@ -1,6 +1,7 @@
 package o41i.uwu.api.network;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
@@ -16,6 +17,11 @@ import java.util.stream.Stream;
 public interface iNetworkManager extends iNBT {
     /** Snapshot of all networks indexed by this source, including indirect chunk membership. */
     Stream<iNetwork> fromSource(iSource<?> source);
+
+    /**
+     * Opposite faces of the same wire block can belong to different networks.
+     */
+    @Nullable iNetwork fromWire(BlockPos pos, Direction face);
 
     iNetwork create(BlockPos pos);
 

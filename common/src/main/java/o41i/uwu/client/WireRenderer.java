@@ -20,12 +20,7 @@ import o41i.uwu.UwuModCommon;
 import o41i.uwu.wire.WireEntity;
 import o41i.uwu.wire.WireShape;
 
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
+import java.util.*;
 
 public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
 
@@ -62,7 +57,6 @@ public final class WireRenderer implements BlockEntityRenderer<WireEntity> {
     @Override
     public void render(WireEntity wire, float partialTick, PoseStack pose,
                        MultiBufferSource buffers, int light, int overlay) {
-        WireNetworkHighlight.update();
         VertexConsumer vertices = buffers.getBuffer(RenderType.entitySolid(TEXTURE));
         for (WireShape part : wire.visibleParts()) {
             for (Vertex v : meshes.computeIfAbsent(part, WireRenderer::bake)) {

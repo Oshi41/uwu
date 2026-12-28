@@ -4,8 +4,6 @@ import com.google.common.collect.Sets;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.level.block.MultifaceBlock;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import o41i.uwu.UwuModCommon;
@@ -24,18 +22,12 @@ record ClientNetwork(Map<BlockPos, List<WireShape>> wires, Map<BlockPos, VoxelSh
         return Sets.union(wires.keySet(), storages.keySet());
     }
 
-    static ClientNetwork capture(ClientLevel level, BlockPos target, Vec3 point) {
+    static ClientNetwork capture(ClientLevel level, WireRoutes.Track selected) {
+        var target = selected.pos();
         if (!level.hasChunkAt(target) || !(level.getBlockEntity(target) instanceof WireEntity wire)) return EMPTY;
-        var state = wire.getBlockState();
-        var offset = point.subtract(target.getCenter());
-        var face = MultifaceBlock.availableFaces(state).stream()
-                .max(Comparator.comparingDouble(side -> offset.dot(Vec3.atLowerCornerOf(side.getNormal()))))
-                .orElse(null);
-        if (face == null) return EMPTY;
-
         var faces = new HashMap<BlockPos, Set<Direction>>();
         var contacts = new HashSet<BlockPos>();
-        WireRoutes.visitConnected(level, state.getBlock(), new WireRoutes.Track(target, face), track -> {
+        WireRoutes.visitConnected(level, wire.getBlockState().getBlock(), selected, track -> {
             faces.computeIfAbsent(track.pos(), ignored -> EnumSet.noneOf(Direction.class)).add(track.face());
             track.contacts(contacts::add);
         });

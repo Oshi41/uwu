@@ -27,12 +27,7 @@ import o41i.uwu.api.source.iSource;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.HashSet;
-import java.util.LinkedHashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.stream.Stream;
 
 import static o41i.uwu.wire.WireGeometry.isWire;
@@ -86,6 +81,15 @@ public final class NetworkManager extends SavedData implements iNetworkManager {
     public Stream<iNetwork> fromSource(iSource<?> source) {
         // Event callbacks may unregister the very source being dispatched.
         return List.<iNetwork>copyOf(networksBySource.get(source)).stream();
+    }
+
+    @Override
+    public @Nullable iNetwork fromWire(BlockPos pos, Direction face) {
+        var source = new BlockSource(level, pos);
+        for (var network : indexed(source)) {
+            if (network.faces(source).contains(face)) return network;
+        }
+        return null;
     }
 
     @Override
